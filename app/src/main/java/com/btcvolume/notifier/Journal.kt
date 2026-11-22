@@ -82,7 +82,7 @@ object Journal {
                 "RSI" -> "RSI + MACD"
                 "WALL" -> "Wall Street"
                 "SCAN" -> "Scan automatique"
-                else -> "Alertes / manuel"
+                else -> if (it.strategy.startsWith("LAB")) "Laboratoire" else "Alertes / manuel"
             }
         }.map { bucketOf(it.key, it.value) }
 

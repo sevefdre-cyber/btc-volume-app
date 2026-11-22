@@ -43,16 +43,17 @@ fun EnvBadge(env: String) {
     val label = when (env) {
         "REAL" -> "RÉEL"
         "TESTNET" -> "TESTNET"
+        "FTEST" -> "FUTURES TEST"
         else -> "SIMULATION"
     }
     val bg = when (env) {
         "REAL" -> DownColor
-        "TESTNET" -> cs.primaryContainer
+        "TESTNET", "FTEST" -> cs.primaryContainer
         else -> cs.secondaryContainer
     }
     val fg = when (env) {
         "REAL" -> Color.White
-        "TESTNET" -> cs.onPrimaryContainer
+        "TESTNET", "FTEST" -> cs.onPrimaryContainer
         else -> cs.onSecondaryContainer
     }
     Surface(shape = RoundedCornerShape(8.dp), color = bg) {
@@ -135,7 +136,8 @@ fun PositionCard(p: Position, price: Double?, onClose: (() -> Unit)?) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TokenLink(p.symbol, 16.sp, "/USDT")
-                    Text(" · ${envLabel(p.mode)}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(" · ${envLabel(p.mode)} ", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    SideTag(p.side)
                 }
                 Text(
                     if (p.status == "OPEN") "OUVERTE" else "CLÔTURÉE · ${p.closeReason}",
@@ -146,7 +148,7 @@ fun PositionCard(p: Position, price: Double?, onClose: (() -> Unit)?) {
             Muted("TP ${fmtPrice(p.tp)} · SL ${fmtPrice(p.sl)}")
             if (p.status == "OPEN") {
                 if (price != null) {
-                    val latent = p.qty * price * 0.999 - p.cost
+                    val latent = ExitEngine.latent(p, price)
                     Text("Latent ${fmtUsd(latent)}", color = pnlColor(latent), fontWeight = FontWeight.SemiBold)
                 }
                 if (onClose != null) {
@@ -261,7 +263,7 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
     val today = Trader.dailyPnl(positions, tc.env)
     val unreal = openList.sumOf { p ->
         val pr = prices[p.symbol + "USDT"] ?: p.entryPrice
-        p.qty * pr * 0.999 - p.cost
+        ExitEngine.latent(p, pr)
     }
     val wins = closedList.count { it.pnl > 0 }
     val rate = if (closedList.isEmpty()) "–" else "${wins * 100 / closedList.size} %"
@@ -363,6 +365,20 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                         NumField("Durée maximale des achats du scan (minutes, 0 = aucune)", tc.holdMin.toDouble()) {
                             updateTc(tc.copy(holdMin = it.toInt().coerceAtLeast(0)))
                         }
+                        SwitchRow(
+                            "Paliers de take-profit (TP1, TP2, TP3)",
+                            "Simulation et Futures Testnet : sortie en 3 temps. Les niveaux se règlent aussi en glissant les lignes sur le graphique d'un jeton.",
+                            tc.tiersOn
+                        ) { updateTc(tc.copy(tiersOn = it)) }
+                        if (tc.tiersOn) {
+                            NumField("TP1 (%)", tc.tp1Pct) { updateTc(tc.copy(tp1Pct = it)) }
+                            NumField("TP2 (%)", tc.tp2Pct) { updateTc(tc.copy(tp2Pct = it)) }
+                            NumField("TP3 (%)", tc.tp3Pct) { updateTc(tc.copy(tp3Pct = it)) }
+                            NumField("Part vendue au TP1 (%)", tc.f1 * 100) { updateTc(tc.copy(f1 = (it / 100).coerceIn(0.05, 0.9))) }
+                            NumField("Part vendue au TP2 (%)", tc.f2 * 100) { updateTc(tc.copy(f2 = (it / 100).coerceIn(0.05, 0.9))) }
+                            SwitchRow("Stop au prix d'entrée après TP1", "Protège le gain une fois le premier palier touché.", tc.beAfterTp1) { updateTc(tc.copy(beAfterTp1 = it)) }
+                        }
+                        NumField("Levier (Futures Testnet, 1 à 10)", tc.leverage.toDouble()) { updateTc(tc.copy(leverage = it.toInt().coerceIn(1, 10))) }
                         if (tc.env == "SIM") {
                             Text("Coûts simulés")
                             ChoiceRow(listOf("TIER" to "Par jeton (recommandé)", "FIXED" to "Fixe"), tc.costMode) { updateTc(tc.copy(costMode = it)) }
@@ -398,6 +414,7 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
         item { JournalCard(closedList, tc) }
         item { BacktestCard(cfg, tc, update, updateTc) }
         item { HistoryCard(cfg, tc, update, updateTc) }
+        item { LabCard(cfg, update) }
 
         item { Text("Jetons sélectionnés par les alertes", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
         item {
@@ -564,7 +581,7 @@ fun TokenDetail(
                 if (candles.isEmpty()) {
                     Muted(err ?: "Chargement du graphique…")
                 } else {
-                    CandleChart(liveCandles(candles, live, interval), lines)
+                    ChartPlanSection(symbol, liveCandles(candles, live, interval), live, tc, positions)
                     val hi = candles.maxOf { it.high }
                     val lo = candles.minOf { it.low }
                     Muted("Haut ${fmtPrice(hi)} · Bas ${fmtPrice(lo)} · ${candles.size} bougies · données publiques Binance")
@@ -670,6 +687,7 @@ fun KeyEditor(env: String) {
     if (result.isNotEmpty()) Muted(result)
     Muted(
         if (env == "REAL") "Sur Binance (Gestion des API) : cochez uniquement « Activer le trading spot ». Ne cochez JAMAIS les retraits."
+        else if (env == "FTEST") "Clés Futures Testnet : testnet.binancefuture.com (connexion avec GitHub, puis création d'une clé API)."
         else "Clés de test : testnet.binance.vision (connexion avec GitHub, puis « Generate HMAC-SHA-256 Key »)."
     )
 }
@@ -696,7 +714,7 @@ fun ApiSection(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
     Section("API Binance (trading spot)") {
         Text("Environnement")
         ChoiceRow(
-            listOf("SIM" to "Simulation", "TESTNET" to "Testnet", "REAL" to "Réel"),
+            listOf("SIM" to "Simulation", "TESTNET" to "Testnet spot", "FTEST" to "Futures Testnet", "REAL" to "Réel"),
             tc.env
         ) { sel ->
             if (sel != tc.env) {
@@ -707,6 +725,7 @@ fun ApiSection(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
             when (tc.env) {
                 "SIM" -> "Simulation : aucun ordre envoyé à Binance, aucune clé requise. Prix réels, résultats fictifs."
                 "TESTNET" -> "Testnet : ordres de test sur testnet.binance.vision avec de l'argent fictif. Clés séparées des clés réelles. Tous les jetons n'y sont pas disponibles."
+                "FTEST" -> "Futures Testnet : positions LONG et SHORT avec levier sur testnet.binancefuture.com (argent fictif, clés séparées). Les sorties (stop, TP, paliers) sont surveillées par l'application : elle doit rester ouverte ou le service démarré."
                 else -> "Réel : ordres exécutés sur votre compte Binance avec de l'argent réel."
             }
         )

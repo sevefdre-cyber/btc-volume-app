@@ -40,6 +40,7 @@ fun DetectorSection(cfg: Config, update: (Config) -> Unit) {
 @Composable
 fun ActiveScreen(onView: (String) -> Unit) {
     val rows by Detector.active.collectAsState()
+    val scores by ScoreEngine.scores.collectAsState()
     val status by LiveState.status.collectAsState()
     val warm by RankEngine.warmMin.collectAsState()
 
@@ -69,6 +70,7 @@ fun ActiveScreen(onView: (String) -> Unit) {
                     Text("#${rows.indexOf(r) + 1}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(44.dp))
                     Column(Modifier.weight(1f)) {
                         TokenLink(r.symbol)
+                        SideBadge(scores[r.symbol])
                         Muted("${fmtPrice(r.price)} USDT · rang 24 h ${r.rank}")
                     }
                     Column(horizontalAlignment = Alignment.End) {

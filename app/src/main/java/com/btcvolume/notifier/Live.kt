@@ -188,6 +188,8 @@ object LiveFeed {
                 DebugLog.onTick(c, snap)
                 StrategyRunner.tick(c)
                 Detector.tick(c)
+                ScoreEngine.tick(c)
+                Lab.tick(c)
             } catch (e: InterruptedException) {
                 return
             } catch (e: Exception) {

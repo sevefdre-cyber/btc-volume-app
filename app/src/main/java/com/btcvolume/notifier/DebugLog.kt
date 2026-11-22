@@ -323,10 +323,28 @@ object DebugLog {
         btWrite("balayage étendu par événements (historique local)", lines)
     }
 
+    fun logGeneric(r: GResult) {
+        val lines = ArrayList<String>()
+        lines.add("combinaisons=${r.total} événements=${r.events} seuil de hasard t=${f(r.threshold)} au-dessus=${r.above}")
+        for ((i, fo) in r.folds.withIndex()) {
+            val row = fo.row
+            val tr = fo.train
+            val va = fo.valid
+            if (row == null || tr == null || va == null) {
+                lines.add("walk-forward période ${i + 1} : aucune combinaison")
+            } else {
+                lines.add("walk-forward période ${i + 1} : ${row.label} | optim: ${ag(tr)} | valid: ${ag(va)}")
+            }
+        }
+        lines.add("total validé : ${ag(r.pooled)}")
+        for ((i, t) in r.top.withIndex()) lines.add("top ${i + 1} : ${t.label} | ${ag(t.all)} | t=${f(t.t)}")
+        btWrite("balayage étendu : ${r.title}", lines)
+    }
+
     // ---------------------------------------------------------------- export
 
     private fun positionsCsv(): String {
-        val sb = StringBuilder("id;symbole;mode;strategie;ouverture;cloture;entree;sortie;qte;cout;tp;sl;statut;raison;pnl_usdt;pnl_pct;plus_haut_pct;plus_bas_pct;sig_ratio;sig_variation;sig_meche;sig_hausse24h;glissement_pct\n")
+        val sb = StringBuilder("id;symbole;mode;strategie;ouverture;cloture;entree;sortie;qte;cout;tp;sl;statut;raison;pnl_usdt;pnl_pct;plus_haut_pct;plus_bas_pct;sig_ratio;sig_variation;sig_meche;sig_hausse24h;glissement_pct;cote\n")
         val iso = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         for (p in Positions.items.value) {
             val pct = if (p.cost > 0.0) p.pnl / p.cost * 100.0 else 0.0
@@ -336,7 +354,7 @@ object DebugLog {
                     p.id, p.symbol, p.mode, p.strategy.ifEmpty { "-" }, iso.format(Date(p.openTime)), close,
                     p.entryPrice, p.exitPrice, p.qty, p.cost, p.tp, p.sl, p.status, p.closeReason,
                     f(p.pnl, 4), f(pct, 3), f(p.mfePct), f(p.maePct), f(p.sigRatio), f(p.sigChange), f(p.sigWick, 1),
-                    f(p.sigChg24), f(p.slippagePct, 3)
+                    f(p.sigChg24), f(p.slippagePct, 3), p.side
                 ).joinToString(";")
             ).append('\n')
         }
@@ -376,6 +394,8 @@ object DebugLog {
             "Version Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) ${Build.MODEL}\nFuseau: ${TimeZone.getDefault().id}\n"
         extras["positions.csv"] = positionsCsv()
         extras["alertes.csv"] = alertsCsv()
+        val labCsv = Lab.csvText(c)
+        if (labCsv != null) extras["lab-trades.csv"] = labCsv
         ZipOutputStream(out).use { z ->
             for (f in files) {
                 z.putNextEntry(ZipEntry(f.name))

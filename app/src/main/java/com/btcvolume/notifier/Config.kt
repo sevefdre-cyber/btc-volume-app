@@ -18,6 +18,8 @@ data class Config(
     val maxSymbols: Int = 300,
     val autoStart: Boolean = false,
     val wakeLock: Boolean = true,
+    val labOn: Boolean = false,              // laboratoire de tests en arrière-plan
+    val labTop: Int = 20,
     val btcTrendTol: Double = 0.5,           // tolérance de baisse de la tendance BTC (%)
     val detOn: Boolean = false,              // détecteur de mouvements : notifications
     val detWindowMin: Int = 2,
@@ -71,6 +73,8 @@ object Prefs {
             maxSymbols = p.getInt("maxSymbols", d.maxSymbols),
             autoStart = p.getBoolean("autoStart", d.autoStart),
             wakeLock = p.getBoolean("wakeLock", d.wakeLock),
+            labOn = p.getBoolean("labOn", d.labOn),
+            labTop = p.getInt("labTop", d.labTop),
             btcTrendTol = p.dbl("btcTrendTol", d.btcTrendTol),
             detOn = p.getBoolean("detOn", d.detOn),
             detWindowMin = p.getInt("detWindowMin", d.detWindowMin),
@@ -116,6 +120,8 @@ object Prefs {
             .putInt("maxSymbols", cfg.maxSymbols)
             .putBoolean("autoStart", cfg.autoStart)
             .putBoolean("wakeLock", cfg.wakeLock)
+            .putBoolean("labOn", cfg.labOn)
+            .putInt("labTop", cfg.labTop)
             .putString("btcTrendTol", cfg.btcTrendTol.toString())
             .putBoolean("detOn", cfg.detOn)
             .putInt("detWindowMin", cfg.detWindowMin)

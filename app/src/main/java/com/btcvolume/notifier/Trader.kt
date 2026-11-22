@@ -21,6 +21,7 @@ class TradeResult(val ok: Boolean, val message: String, val blocked: Boolean = f
 fun envLabel(env: String): String = when (env) {
     "REAL" -> "Réel"
     "TESTNET" -> "Testnet"
+    "FTEST" -> "Futures Testnet"
     else -> "Simulation"
 }
 
@@ -66,7 +67,12 @@ class TradeActionReceiver : BroadcastReceiver() {
                         intent.getDoubleExtra("chg24", 0.0)
                     )
                 } else null
-                val r = Trader.buy(app, symbol, "SEMI", sig)
+                val tpX = if (intent.hasExtra("tp")) intent.getDoubleExtra("tp", 0.0) else null
+                val slX = if (intent.hasExtra("sl")) intent.getDoubleExtra("sl", 0.0) else null
+                val r = Trader.buy(
+                    app, symbol, "SEMI", sig, intent.getStringExtra("strat") ?: "", tpX, slX,
+                    intent.getStringExtra("side") ?: "LONG"
+                )
                 if (nid >= 0) app.getSystemService(NotificationManager::class.java).cancel(nid)
                 if (r.blocked) Notifier.post(app, "Achat $symbol non effectué", r.message)
             } finally {
@@ -112,7 +118,7 @@ object Trader {
     @Synchronized
     fun buy(
         c: Context, base: String, source: String, sig: Signal? = null,
-        strategy: String = "", tpOv: Double? = null, slOv: Double? = null
+        strategy: String = "", tpOv: Double? = null, slOv: Double? = null, side: String = "LONG"
     ): TradeResult {
         Positions.load(c)
         val tc0 = TradePrefs.load(c)
@@ -124,9 +130,17 @@ object Trader {
         }
         val pair = base + "USDT"
         return try {
-            val p0 = if (tc.env == "SIM") buySim(c, tc, base, pair) else buyLive(c, tc, base, pair)
+            val p0 = when (tc.env) {
+                "SIM" -> buySim(c, tc, base, pair, side)
+                "FTEST" -> FuturesTrader.open(c, tc, base, side)
+                else -> {
+                    if (side == "SHORT") throw IOException("Le short n'est pas possible au comptant : utilisez la simulation ou le Futures Testnet.")
+                    buyLive(c, tc, base, pair)
+                }
+            }
             val p = if (sig != null) tag(c, p0, sig) else p0
             if (strategy.isNotEmpty()) Positions.upsert(c, p.copy(strategy = strategy))
+            ExitEngine.attachPlan(c, Positions.get(c, p.id) ?: p, tc)
             val msg = "Achat $base à ${fmtPrice(p.entryPrice)} · TP ${fmtPrice(p.tp)} · SL ${fmtPrice(p.sl)} (${envLabel(tc.env)})"
             if (source != "MANUAL") Notifier.post(c, "Achat $base exécuté", msg)
             DebugLog.log(
@@ -155,16 +169,25 @@ object Trader {
         return q
     }
 
-    private fun buySim(c: Context, tc: TradeConfig, base: String, pair: String): Position {
+    private fun buySim(c: Context, tc: TradeConfig, base: String, pair: String, side: String): Position {
+        val short = side == "SHORT"
         val bk = if (tc.costMode == "TIER") Binance.bookTicker(pair) else null
-        val price = if (bk != null) bk.second * (1 + CostModel.EXTRA / 100.0) else Binance.price(pair) * (1 + tc.simSlippagePct / 100.0)
+        val slipF = tc.simSlippagePct / 100.0
+        val price = if (bk != null) {
+            if (short) bk.first * (1 - CostModel.EXTRA / 100.0) else bk.second * (1 + CostModel.EXTRA / 100.0)
+        } else {
+            val raw = Binance.price(pair)
+            if (short) raw * (1 - slipF) else raw * (1 + slipF)
+        }
+        val dir = if (short) -1.0 else 1.0
         val now = System.currentTimeMillis()
         val p = Position(
             id = now, symbol = base, mode = "SIM", entryPrice = price,
-            qty = tc.amountUsdt / price * SIM_FEE, cost = tc.amountUsdt,
-            tp = price * (1 + tc.tpPct / 100), sl = price * (1 - tc.slPct / 100),
-            orderListId = -1L, status = "OPEN", exitPrice = 0.0, pnl = 0.0,
-            closeReason = "", openTime = now, closeTime = 0L
+            qty = if (short) tc.amountUsdt / price else tc.amountUsdt / price * SIM_FEE,
+            cost = tc.amountUsdt,
+            tp = price * (1 + dir * tc.tpPct / 100), sl = price * (1 - dir * tc.slPct / 100),
+            orderListId = -1L, status = "OPEN", exitPrice = 0.0, pnl = 0.0, closeReason = "",
+            openTime = now, closeTime = 0L, side = side
         )
         Positions.upsert(c, p)
         return p
@@ -311,10 +334,12 @@ object Trader {
 
     // ------------------------------------------------------------ clôture
 
-    private fun finish(c: Context, p: Position, exit: Double, netQuote: Double, reason: String): Position {
+    fun finish(c: Context, p: Position, exit: Double, netQuote: Double, reason: String): Position {
         val ext = DebugLog.extremes(p.id)
-        val mfe = if (ext != null && p.entryPrice > 0.0) (ext[0] / p.entryPrice - 1) * 100.0 else 0.0
-        val mae = if (ext != null && p.entryPrice > 0.0) (ext[1] / p.entryPrice - 1) * 100.0 else 0.0
+        val short = p.side == "SHORT"
+        val e = p.entryPrice
+        val mfe = if (ext == null || e <= 0.0) 0.0 else if (short) (e - ext[1]) / e * 100.0 else (ext[0] / e - 1) * 100.0
+        val mae = if (ext == null || e <= 0.0) 0.0 else if (short) (e - ext[0]) / e * 100.0 else (ext[1] / e - 1) * 100.0
         val q = p.copy(
             status = "CLOSED", exitPrice = exit, pnl = netQuote - p.cost,
             closeReason = reason, closeTime = System.currentTimeMillis(),
@@ -330,12 +355,20 @@ object Trader {
         val p = Positions.get(c, id) ?: return TradeResult(false, "Position introuvable.")
         if (p.status != "OPEN") return TradeResult(false, "Position déjà clôturée.")
         val pair = p.symbol + "USDT"
+        if (p.mode == "FTEST") return FuturesTrader.closeNow(c, p, reason)
         return try {
             if (p.mode == "SIM") {
                 val tcc = TradePrefs.load(c)
                 val bk = if (tcc.costMode == "TIER") Binance.bookTicker(pair) else null
-                val price = if (bk != null) bk.first * (1 - CostModel.EXTRA / 100.0) else Binance.price(pair) * (1 - tcc.simSlippagePct / 100.0)
-                val q = finish(c, p, price, p.qty * price * SIM_FEE, reason)
+                val short = p.side == "SHORT"
+                val slipF = tcc.simSlippagePct / 100.0
+                val price = if (bk != null) {
+                    if (short) bk.second * (1 + CostModel.EXTRA / 100.0) else bk.first * (1 - CostModel.EXTRA / 100.0)
+                } else {
+                    val raw = Binance.price(pair)
+                    if (short) raw * (1 + slipF) else raw * (1 - slipF)
+                }
+                val q = ExitEngine.closeAll(c, p, TierPlans.get(c, p.id), price, reason, false) { _, _, _ -> price }
                 TradeResult(true, "${p.symbol} clôturé : ${fmtUsd(q.pnl)}")
             } else {
                 val keys = Secrets.pair(c, p.mode)
@@ -394,10 +427,9 @@ object Trader {
     private fun syncSim(c: Context, p: Position, prices: Map<String, Double>, slip: Double): Position? {
         val price = prices[p.symbol + "USDT"] ?: return null
         DebugLog.trackPrice(p.id, p.entryPrice, price)
-        return when {
-            price >= p.tp -> finish(c, p, p.tp, p.qty * p.tp * SIM_FEE, "TP")
-            price <= p.sl -> finish(c, p, p.sl * (1 - slip), p.qty * p.sl * (1 - slip) * SIM_FEE, "SL")
-            else -> null
+        val short = p.side == "SHORT"
+        return ExitEngine.check(c, p, price) { _, ref, stop ->
+            if (stop) (if (short) ref * (1 + slip) else ref * (1 - slip)) else ref
         }
     }
 
@@ -485,6 +517,7 @@ object Trader {
 
     fun testConnection(c: Context, env: String): TradeResult {
         if (env == "SIM") return TradeResult(true, "Simulation : aucune clé nécessaire.")
+        if (env == "FTEST") return FuturesTrader.test(c)
         val keys = Secrets.pair(c, env)
             ?: return TradeResult(false, "Aucune clé enregistrée pour ${envLabel(env)}.")
         return try {

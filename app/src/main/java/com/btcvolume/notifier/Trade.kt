@@ -22,7 +22,15 @@ data class TradeConfig(
     val simSlippagePct: Double = 0.3,    // glissement simulé fixe (mode « Fixe »)
     val costMode: String = "TIER",       // TIER = coût estimé par jeton, FIXED = glissement fixe
     val maxEntriesPerScan: Int = 2,      // plafond d'achats automatiques par scan (évite les rafales corrélées)
-    val holdMin: Int = 0                 // durée maximale des achats du scan, en minutes (0 = aucune)
+    val holdMin: Int = 0,                // durée maximale des achats du scan, en minutes (0 = aucune)
+    val leverage: Int = 3,               // levier (Futures Testnet)
+    val tiersOn: Boolean = false,        // paliers TP1 / TP2 / TP3 (simulation et Futures Testnet)
+    val tp1Pct: Double = 1.5,
+    val tp2Pct: Double = 3.0,
+    val tp3Pct: Double = 5.0,
+    val f1: Double = 0.4,                // part vendue au TP1
+    val f2: Double = 0.3,                // part vendue au TP2 (le TP3 prend le reste)
+    val beAfterTp1: Boolean = true       // stop au prix d'entrée après TP1
 )
 
 private fun SharedPreferences.dbl(key: String, def: Double): Double =
@@ -50,7 +58,15 @@ object TradePrefs {
             simSlippagePct = p.dbl("simSlippagePct", d.simSlippagePct),
             costMode = p.getString("costMode", d.costMode) ?: d.costMode,
             maxEntriesPerScan = p.getInt("maxEntriesPerScan", d.maxEntriesPerScan),
-            holdMin = p.getInt("holdMin", d.holdMin)
+            holdMin = p.getInt("holdMin", d.holdMin),
+            leverage = p.getInt("leverage", d.leverage),
+            tiersOn = p.getBoolean("tiersOn", d.tiersOn),
+            tp1Pct = p.dbl("tp1Pct", d.tp1Pct),
+            tp2Pct = p.dbl("tp2Pct", d.tp2Pct),
+            tp3Pct = p.dbl("tp3Pct", d.tp3Pct),
+            f1 = p.dbl("f1", d.f1),
+            f2 = p.dbl("f2", d.f2),
+            beAfterTp1 = p.getBoolean("beAfterTp1", d.beAfterTp1)
         )
     }
 
@@ -71,6 +87,14 @@ object TradePrefs {
             .putString("costMode", t.costMode)
             .putInt("maxEntriesPerScan", t.maxEntriesPerScan)
             .putInt("holdMin", t.holdMin)
+            .putInt("leverage", t.leverage)
+            .putBoolean("tiersOn", t.tiersOn)
+            .putString("tp1Pct", t.tp1Pct.toString())
+            .putString("tp2Pct", t.tp2Pct.toString())
+            .putString("tp3Pct", t.tp3Pct.toString())
+            .putString("f1", t.f1.toString())
+            .putString("f2", t.f2.toString())
+            .putBoolean("beAfterTp1", t.beAfterTp1)
             .apply()
     }
 }
@@ -98,7 +122,8 @@ data class Position(
     val slippagePct: Double = 0.0,  // écart entre le prix du signal et le prix d'exécution
     val strategy: String = "",       // RANK, RSI, WALL ou vide (alerte / manuel)
     val mfePct: Double = 0.0,        // plus haut atteint depuis l'entrée (%)
-    val maePct: Double = 0.0         // plus bas atteint depuis l'entrée (%)
+    val maePct: Double = 0.0,        // plus bas atteint depuis l'entrée (%)
+    val side: String = "LONG"         // LONG ou SHORT
 )
 
 object Positions {
@@ -132,7 +157,8 @@ object Positions {
                         slippagePct = o.optDouble("slippagePct", 0.0),
                         strategy = o.optString("strategy", ""),
                         mfePct = o.optDouble("mfe", 0.0),
-                        maePct = o.optDouble("mae", 0.0)
+                        maePct = o.optDouble("mae", 0.0),
+                        side = o.optString("side", "LONG")
                     )
                 )
             }
@@ -180,7 +206,7 @@ object Positions {
                     .put("closeTime", p.closeTime)
                     .put("sigRatio", p.sigRatio).put("sigChange", p.sigChange)
                     .put("sigWick", p.sigWick).put("sigChg24", p.sigChg24)
-                    .put("slippagePct", p.slippagePct).put("strategy", p.strategy).put("mfe", p.mfePct).put("mae", p.maePct)
+                    .put("slippagePct", p.slippagePct).put("strategy", p.strategy).put("mfe", p.mfePct).put("mae", p.maePct).put("side", p.side)
             )
         }
         c.getSharedPreferences("positions", Context.MODE_PRIVATE)

@@ -35,7 +35,11 @@ object Binance {
 
     private val offsets = HashMap<String, Long>()
 
-    fun baseUrl(env: String): String = if (env == "TESTNET") TEST_URL else REAL_URL
+    fun baseUrl(env: String): String = when (env) {
+        "TESTNET" -> TEST_URL
+        "FTEST" -> "https://testnet.binancefuture.com"
+        else -> REAL_URL
+    }
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -81,7 +85,7 @@ object Binance {
     }
 
     private fun serverTime(env: String): Long =
-        JSONObject(publicGet(env, "/api/v3/time")).getLong("serverTime")
+        JSONObject(publicGet(env, if (env == "FTEST") "/fapi/v1/time" else "/api/v3/time")).getLong("serverTime")
 
     private fun hmac(secret: String, data: String): String {
         val mac = Mac.getInstance("HmacSHA256")

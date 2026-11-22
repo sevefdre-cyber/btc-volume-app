@@ -107,6 +107,14 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Calcul en cours…" else "Backtest (90 jours, bougies 5 min)") }
+            ExtendedSweepBlock(
+                label = "Balayage étendu du classement (~10 000 combinaisons)",
+                sc = sc, onApply = { set(it) }, title = "Classement",
+                make = { c, p ->
+                    val data = RankDataLoader.load(c, 300, p)
+                    listOf(3, 6, 12).map { w -> RankBuilder(c, data, tc, w) }
+                }
+            )
             if (msg.isNotEmpty()) Muted(msg)
             val r = rows
             if (r != null) {
@@ -163,6 +171,20 @@ fun RsiStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, tc: TradeConfig
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Calcul en cours…" else "Backtest (5 min, 15 min, 1 h)") }
+            ExtendedSweepBlock(
+                label = "Balayage étendu RSI + MACD (~70 000 combinaisons)",
+                sc = sc, onApply = { set(it) }, title = "RSI + MACD",
+                make = { c, _ ->
+                    val syms = HistoryStore.symbols(c).take(150)
+                    if (syms.isEmpty()) throw java.io.IOException("Aucun historique local : téléchargez-le d'abord.")
+                    val out = ArrayList<GBuilder>()
+                    for (tf in listOf("5m", "15m", "1h")) {
+                        out.add(RsiBuilder(c, syms, tf, 12, 26, 9, tc))
+                        out.add(RsiBuilder(c, syms, tf, 8, 17, 9, tc))
+                    }
+                    out
+                }
+            )
             if (msg.isNotEmpty()) Muted(msg)
             val r = rows
             if (r != null) {
@@ -220,6 +242,15 @@ fun WallStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Calcul en cours…" else "Étudier l'heure (3 mois, bougies 5 min)") }
+            ExtendedSweepBlock(
+                label = "Balayage étendu Wall Street (~12 000 combinaisons)",
+                sc = sc, onApply = { set(it) }, title = "Wall Street",
+                make = { c, _ ->
+                    val syms = HistoryStore.symbols(c).take(300)
+                    if (syms.isEmpty()) throw java.io.IOException("Aucun historique local : téléchargez-le d'abord.")
+                    listOf<GBuilder>(WallBuilder(c, syms, tc))
+                }
+            )
             if (msg.isNotEmpty()) Muted(msg)
             val r = res
             if (r != null) {
@@ -267,6 +298,7 @@ fun RankingScreen(onView: (String) -> Unit) {
     val micros by RankEngine.calcMicros.collectAsState()
     val warm by RankEngine.warmMin.collectAsState()
     val alerts by History.items.collectAsState()
+    val scores by ScoreEngine.scores.collectAsState()
     var onlyScan by remember { mutableStateOf(false) }
     val recent = alerts.filter { System.currentTimeMillis() - it.time < 3_600_000L }.map { it.symbol }.toSet()
     val shown = (if (onlyScan) rows.filter { it.symbol in recent } else rows).take(60)
@@ -300,6 +332,7 @@ fun RankingScreen(onView: (String) -> Unit) {
                     Text("#${r.rank}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(48.dp))
                     Column(Modifier.weight(1f)) {
                         TokenLink(r.symbol)
+                        SideBadge(scores[r.symbol])
                         Muted("${fmtPrice(r.price)} USDT" + if (!r.v5.isNaN()) " · 5 min ${fmtPct(r.v5)}" else "")
                     }
                     Column(horizontalAlignment = Alignment.End) {

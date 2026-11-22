@@ -188,20 +188,30 @@ object StrategyRunner {
         val sc = StratPrefs.load(c)
         val tc = TradePrefs.load(c)
         val cfg = Prefs.load(c)
-        val need = ((sc.rankOn || sc.wsOn) && tc.enabled) || cfg.detOn
+        val need = ((sc.rankOn || sc.wsOn) && tc.enabled) || cfg.detOn || cfg.labOn
         if (need) LiveFeed.acquire(c, "strategies") else LiveFeed.release("strategies")
         scanExits(c, tc)
+        try {
+            FuturesTrader.monitor(c)
+        } catch (e: Exception) {
+            DebugLog.log("ERREUR", "surveillance Futures : ${e.message}")
+        }
         rsiCheck(c, sc, tc)
     }
 
     /** Durée maximale des positions ouvertes par le scan automatique (étiquette SCAN). */
     private fun scanExits(c: Context, tc: TradeConfig) {
-        if (tc.holdMin <= 0) return
         val now = System.currentTimeMillis()
         for (p in Positions.items.value) {
-            if (p.status == "OPEN" && p.strategy == "SCAN" && p.mode == tc.env && (now - p.openTime) / 60_000L >= tc.holdMin) {
+            if (p.status != "OPEN" || p.mode != tc.env) continue
+            val holdMin = when {
+                p.strategy == "SCAN" -> tc.holdMin
+                p.strategy.startsWith("LAB:") -> p.strategy.removePrefix("LAB:").toIntOrNull() ?: 0
+                else -> 0
+            }
+            if (holdMin > 0 && (now - p.openTime) / 60_000L >= holdMin) {
                 val cr = Trader.closeNow(c, p.id, "DUREE")
-                DebugLog.log("STRAT", "SCAN sortie ${p.symbol} durée de ${tc.holdMin} min atteinte → ${cr.message}")
+                DebugLog.log("STRAT", "${p.strategy} sortie ${p.symbol} durée de $holdMin min atteinte → ${cr.message}")
             }
         }
     }

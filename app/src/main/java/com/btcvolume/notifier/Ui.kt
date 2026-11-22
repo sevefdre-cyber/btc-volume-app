@@ -227,6 +227,7 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
     val btc by ScanState.btc.collectAsState()
     var view by remember { mutableStateOf("SCAN") }
     val liveMap by LiveState.ticks.collectAsState()
+    val scores by ScoreEngine.scores.collectAsState()
     if (view == "ACT") {
         ActiveScreen { view = it }
         return
@@ -289,12 +290,12 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
         if (rows.isEmpty()) {
             item { Muted("Rien à afficher. Démarrez la surveillance : le premier scan prend quelques secondes.") }
         }
-        items(rows, key = { it.symbol }) { r -> ScanRowCard(r, cfg, update, liveMap[r.symbol + "USDT"]) }
+        items(rows, key = { it.symbol }) { r -> ScanRowCard(r, cfg, update, liveMap[r.symbol + "USDT"], scores[r.symbol]) }
     }
 }
 
 @Composable
-fun ScanRowCard(r: ScanRow, cfg: Config, update: (Config) -> Unit, live: Tick?) {
+fun ScanRowCard(r: ScanRow, cfg: Config, update: (Config) -> Unit, live: Tick?, score: Double?) {
     val fav = r.symbol in cfg.favorites
     AppCard {
         Row(
@@ -306,6 +307,7 @@ fun ScanRowCard(r: ScanRow, cfg: Config, update: (Config) -> Unit, live: Tick?) 
             val pct24 = if (live != null && live.open24 > 0.0) (live.price - live.open24) / live.open24 * 100.0 else null
             Column(Modifier.weight(1f)) {
                 TokenLink(r.symbol)
+                SideBadge(score)
                 Muted("${fmtPrice(px)} USDT · Vol ${fmtVol(r.volUsdt)}")
                 if (pct24 != null) Muted("24 h ${fmtPct(pct24)}")
             }
