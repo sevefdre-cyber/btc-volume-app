@@ -1,6 +1,10 @@
 package com.btcvolume.notifier
 
 import android.content.Context
+import android.os.Process
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
 import java.io.IOException
 import java.util.Arrays
 import kotlin.math.ln
@@ -157,23 +161,19 @@ object BarrierSweep {
     private val KS = intArrayOf(1, 3, 5, 10)
 
     private fun load(c: Context, tf: String, base: String): Series? {
-        val cs = HistoryStore.read(c, tf, base) ?: return null
-        val n = cs.size
-        if (n < 200) return null
-        val t = LongArray(n)
-        val o = FloatArray(n)
-        val h = FloatArray(n)
-        val l = FloatArray(n)
-        val cl = FloatArray(n)
-        for (i in 0 until n) {
-            val x = cs[i]
-            t[i] = x.time
-            o[i] = x.open.toFloat()
-            h[i] = x.high.toFloat()
-            l[i] = x.low.toFloat()
-            cl[i] = x.close.toFloat()
-        }
-        return Series(t, o, h, l, cl)
+        val a = HistoryStore.readArrays(c, tf, base) ?: return null
+        if (a.t.size < 200) return null
+        return Series(a.t, a.o, a.h, a.l, a.c)
+    }
+
+    /** Fil unique à basse priorité : le calcul ne gêne ni l'interface ni les autres tâches, et deux balayages ne se cumulent pas. */
+    val dispatcher: CoroutineDispatcher by lazy {
+        Executors.newSingleThreadExecutor { r ->
+            Thread {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                r.run()
+            }
+        }.asCoroutineDispatcher()
     }
 
     /** Résultat net (en %) d'une position ouverte à l'ouverture de la bougie [start] : stop avant take-profit dans une même bougie. */

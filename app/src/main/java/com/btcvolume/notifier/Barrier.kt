@@ -120,7 +120,8 @@ object BarrierLogic {
         ret: DoubleArray, dif: DoubleArray?, dea: DoubleArray?,
         thr: Double, waitCross: Int, waitCandle: Int, dir: Int
     ): IntArray {
-        val out = ArrayList<Int>()
+        var out = IntArray(16)
+        var cnt = 0
         var lastCand = -1_000_000
         var lastCross = -1_000_000
         var lastFire = -1_000_000
@@ -142,12 +143,13 @@ object BarrierLogic {
                     (cross && !candle && i - lastCand <= waitCross)
             }
             if (fire) {
-                out.add(i)
+                if (cnt == out.size) out = out.copyOf(cnt * 2)
+                out[cnt++] = i
                 lastFire = i
                 lastCand = -1_000_000
             }
         }
-        return out.toIntArray()
+        return out.copyOf(cnt)
     }
 
     class Verdict(val ret: Double, val dif: Double, val dea: Double, val longFire: Boolean, val shortFire: Boolean)

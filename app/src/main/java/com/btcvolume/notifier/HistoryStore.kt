@@ -46,6 +46,35 @@ object HistoryStore {
         tmp.renameTo(target)
     }
 
+    class HistArrays(val t: LongArray, val o: FloatArray, val h: FloatArray, val l: FloatArray, val c: FloatArray)
+
+    /** Même lecture que [read], mais en tableaux compacts : utilisée par les balayages pour économiser la mémoire. */
+    fun readArrays(c: Context, interval: String, base: String): HistArrays? {
+        val f = file(c, interval, base)
+        if (!f.exists()) return null
+        return try {
+            DataInputStream(BufferedInputStream(GZIPInputStream(FileInputStream(f)))).use { inp ->
+                val n = inp.readInt()
+                val t = LongArray(n)
+                val o = FloatArray(n)
+                val h = FloatArray(n)
+                val l = FloatArray(n)
+                val cl = FloatArray(n)
+                for (i in 0 until n) {
+                    t[i] = (inp.readInt() + BASE_SECS) * 1000L
+                    o[i] = inp.readFloat()
+                    h[i] = inp.readFloat()
+                    l[i] = inp.readFloat()
+                    cl[i] = inp.readFloat()
+                    inp.readFloat()
+                }
+                HistArrays(t, o, h, l, cl)
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun read(c: Context, interval: String, base: String): List<Candle>? {
         val f = file(c, interval, base)
         if (!f.exists()) return null

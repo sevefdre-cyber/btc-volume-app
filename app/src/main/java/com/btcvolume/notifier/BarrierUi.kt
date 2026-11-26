@@ -104,11 +104,12 @@ fun BarrierCard(id: String) {
                 onClick = {
                     busy = true
                     res = null
+                    msg = "En attente du calcul (un seul balayage à la fois)…"
                     scope.launch {
                         try {
-                            val r = withContext(Dispatchers.IO) {
-                                if (token) BarrierSweep.runTokens(ctx, 100) { msg = it }
-                                else BarrierSweep.runBtc(ctx, BarPrefs.tf(id), 100) { msg = it }
+                            val r = withContext(BarrierSweep.dispatcher) {
+                                if (token) BarrierSweep.runTokens(ctx, 60) { msg = it }
+                                else BarrierSweep.runBtc(ctx, BarPrefs.tf(id), if (id == "BAR3") 80 else 100) { msg = it }
                             }
                             DebugLog.logBarrier(r)
                             res = r
