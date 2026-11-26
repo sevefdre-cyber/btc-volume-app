@@ -282,28 +282,6 @@ object DebugLog {
         btWrite("backtest classement (90 jours, 5 min)", lines)
     }
 
-    fun logInd(cfg: Config, tc: TradeConfig, sc: StratConfig, rows: List<IndRow>) {
-        val lines = ArrayList<String>()
-        lines.add(ctxLine(cfg, tc))
-        lines.add("RSI+MACD: RSI ${sc.rsiMin}-${sc.rsiMax} sortie>=${sc.rsiExit} TP=${sc.rsiTp}% SL=${sc.rsiSl}%")
-        for (r in rows) {
-            lines.add("bougies ${r.tf} toute période | ${bt(r.all)}")
-            lines.add("bougies ${r.tf} validation   | ${bt(r.valid)}")
-        }
-        btWrite("backtest RSI + MACD", lines)
-    }
-
-    fun logWall(cfg: Config, tc: TradeConfig, sc: StratConfig, r: WallResult) {
-        val lines = ArrayList<String>()
-        lines.add(ctxLine(cfg, tc))
-        lines.add("Wall Street: début=${sc.wsHour}:${sc.wsMinute} durée=${sc.wsDurationMin}min mouvement>=${sc.wsMinMovePct}% sur ${sc.wsLookbackMin}min TP=${sc.wsTp}% SL=${sc.wsSl}% cryptos=${r.symbols}")
-        for (s in r.slots) lines.add("créneau ${s.label} mouvementMoyen=${f(s.avgAbs, 3)}% ratioVolume=${f(s.avgRatio)}")
-        lines.add("rang du créneau choisi : ${r.chosenRank}/48")
-        lines.add("DANS la fenêtre : " + bt(r.inWin))
-        lines.add("HORS fenêtre    : " + bt(r.outWin))
-        btWrite("étude de l'heure de Wall Street", lines)
-    }
-
     fun logEvents(cfg: Config, tc: TradeConfig, r: EvResult) {
         val lines = ArrayList<String>()
         lines.add(ctxLine(cfg, tc) + " coûts=${tc.costMode}")
@@ -321,6 +299,22 @@ object DebugLog {
         lines.add("total validé : ${ag(r.pooled)}")
         for ((i, t) in r.top.withIndex()) lines.add("top ${i + 1} : ${evLabel(t)} | ${ag(t.all)} | t=${f(t.t)}")
         btWrite("balayage étendu par événements (historique local)", lines)
+    }
+
+    fun logBarrier(r: BResult) {
+        val lines = ArrayList<String>()
+        lines.add("combinaisons=${r.combos} événements=${r.events} (${r.unit}) signaux=${r.trades} cryptos=${r.tokens} seuil de hasard t=${f(r.threshold)} au-dessus=${r.above}")
+        lines.add(r.note)
+        for ((i, fo) in r.folds.withIndex()) {
+            if (fo == null) {
+                lines.add("walk-forward période ${i + 1} : aucune combinaison")
+            } else {
+                lines.add("walk-forward période ${i + 1} : ${fo.label} | optim: n=${fo.trainN} moy=${f(fo.trainAvg, 3)}% | valid: n=${fo.validN} moy=${f(fo.validAvg, 3)}%")
+            }
+        }
+        lines.add("total validé : n=${r.pooledN} moy=${f(r.pooledAvg, 3)}% PF=${f(r.pooledPf)} réussite=${r.pooledWin}%")
+        for ((i, t) in r.top.withIndex()) lines.add("top ${i + 1} : ${t.label} | n=${t.n} moy=${f(t.avg, 3)}% PF=${f(t.pf)} t=${f(t.t)}")
+        btWrite("balayage barrière : ${r.title}", lines)
     }
 
     fun logGeneric(r: GResult) {

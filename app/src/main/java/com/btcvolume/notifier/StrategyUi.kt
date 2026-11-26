@@ -47,7 +47,7 @@ fun StratHeader(icon: ImageVector, title: String, on: Boolean, onToggle: (Boolea
     }
 }
 
-/** Les trois stratégies, intégrées au menu « Stratégie & configuration spot ». */
+/** Le classement et les barrières BTC, intégrés au menu « Stratégie & configuration spot ». */
 @Composable
 fun StrategyPack(cfg: Config, tc: TradeConfig) {
     val ctx = LocalContext.current
@@ -59,8 +59,7 @@ fun StrategyPack(cfg: Config, tc: TradeConfig) {
     Text("Stratégies automatiques", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
     Muted("Désactivées par défaut. Elles utilisent les protections communes (stop-loss obligatoire, perte maximale par jour, nombre maximal de positions, arrêt d'urgence) et le mode choisi dans Réglages (simulation, Testnet ou réel). Testez-les d'abord avec le backtest puis en simulation.")
     RankStrategyCard(sc, set, cfg, tc)
-    RsiStrategyCard(sc, set, tc)
-    WallStrategyCard(sc, set, cfg, tc)
+    BarrierCards(cfg, tc)
 }
 
 @Composable
@@ -124,144 +123,6 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
                     BtLine("Validation (40 % récents)", row.valid)
                 }
                 Muted("Classement reconstitué toutes les 5 minutes à partir de l'historique local : les mouvements plus rapides que 5 minutes ne sont pas visibles. Biais de survie et glissement uniforme.")
-            }
-        }
-    }
-}
-
-@Composable
-fun RsiStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, tc: TradeConfig) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val status by StrategyRunner.rsiStatus.collectAsState()
-    var busy by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf("") }
-    var rows by remember { mutableStateOf<List<IndRow>?>(null) }
-    AppCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StratHeader(OutIcons.Assess, "2 · RSI + MACD", sc.rsiOn) { set(sc.copy(rsiOn = it)) }
-            Muted("Entrée à la clôture d'une bougie quand l'histogramme MACD (12, 26, 9) passe au-dessus de zéro et que le RSI (14) est dans la zone choisie et en hausse. Sortie quand le RSI devient trop haut ou que le MACD repasse sous zéro.")
-            Text("Taille des bougies")
-            ChoiceRow(listOf("5m" to "5 min", "15m" to "15 min", "1h" to "1 heure"), sc.rsiTf) { set(sc.copy(rsiTf = it)) }
-            NumField("RSI minimal à l'entrée", sc.rsiMin) { set(sc.copy(rsiMin = it)) }
-            NumField("RSI maximal à l'entrée", sc.rsiMax) { set(sc.copy(rsiMax = it)) }
-            NumField("Sortir si le RSI atteint", sc.rsiExit) { set(sc.copy(rsiExit = it)) }
-            NumField("Jetons analysés (les plus échangés)", sc.rsiUniverse.toDouble()) { set(sc.copy(rsiUniverse = it.toInt().coerceIn(5, 200))) }
-            NumField("Take-profit (%)", sc.rsiTp) { set(sc.copy(rsiTp = it)) }
-            NumField("Stop-loss obligatoire (%)", sc.rsiSl) { set(sc.copy(rsiSl = it)) }
-            if (status.isNotEmpty()) Muted(status)
-            OutlinedButton(
-                onClick = {
-                    busy = true
-                    rows = null
-                    scope.launch {
-                        try {
-                            val r = withContext(Dispatchers.IO) {
-                                IndicatorBacktest.run(ctx, tc, sc, 300) { msg = it }
-                            }
-                            DebugLog.logInd(Prefs.load(ctx), tc, sc, r)
-                            rows = r
-                            msg = "Terminé."
-                        } catch (e: Exception) {
-                            msg = "Échec : ${e.message}"
-                        }
-                        busy = false
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Calcul en cours…" else "Backtest (5 min, 15 min, 1 h)") }
-            ExtendedSweepBlock(
-                label = "Balayage étendu RSI + MACD (~70 000 combinaisons)",
-                sc = sc, onApply = { set(it) }, title = "RSI + MACD",
-                make = { c, _ ->
-                    val syms = HistoryStore.symbols(c).take(150)
-                    if (syms.isEmpty()) throw java.io.IOException("Aucun historique local : téléchargez-le d'abord.")
-                    val out = ArrayList<GBuilder>()
-                    for (tf in listOf("5m", "15m", "1h")) {
-                        out.add(RsiBuilder(c, syms, tf, 12, 26, 9, tc))
-                        out.add(RsiBuilder(c, syms, tf, 8, 17, 9, tc))
-                    }
-                    out
-                }
-            )
-            if (msg.isNotEmpty()) Muted(msg)
-            val r = rows
-            if (r != null) {
-                for (row in r) {
-                    BtLine("Bougies ${row.tf} · toute la période", row.all)
-                    BtLine("Bougies ${row.tf} · validation (40 % récents)", row.valid)
-                }
-                Muted("Mêmes réglages sur chaque taille de bougie. Durée maximale d'un trade : 48 bougies. 5 min : 3 mois d'historique, 15 min et 1 h : 12 mois.")
-            }
-        }
-    }
-}
-
-@Composable
-fun WallStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, tc: TradeConfig) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val status by StrategyRunner.wallStatus.collectAsState()
-    var busy by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf("") }
-    var res by remember { mutableStateOf<WallResult?>(null) }
-    AppCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StratHeader(OutIcons.Alerts, "3 · Ouverture de Wall Street", sc.wsOn) { set(sc.copy(wsOn = it)) }
-            Muted("Pendant la fenêtre choisie (heure locale du téléphone), achète les jetons qui ont déjà monté d'au moins X % sur les dernières minutes, dans la limite d'entrées par jour. Attention : l'ouverture réelle de Wall Street (9h30 à New York) tombe à 15h30 en Tunisie en hiver et à 14h30 en été.")
-            NumField("Heure de début (heure locale)", sc.wsHour.toDouble()) { set(sc.copy(wsHour = it.toInt().coerceIn(0, 23))) }
-            NumField("Minute de début", sc.wsMinute.toDouble()) { set(sc.copy(wsMinute = it.toInt().coerceIn(0, 59))) }
-            NumField("Durée de la fenêtre (minutes)", sc.wsDurationMin.toDouble()) { set(sc.copy(wsDurationMin = it.toInt().coerceAtLeast(1))) }
-            NumField("Mouvement observé sur (minutes)", sc.wsLookbackMin.toDouble()) { set(sc.copy(wsLookbackMin = it.toInt().coerceIn(1, 60))) }
-            NumField("Mouvement minimal (%)", sc.wsMinMovePct) { set(sc.copy(wsMinMovePct = it)) }
-            NumField("Entrées maximales par jour", sc.wsMaxEntries.toDouble()) { set(sc.copy(wsMaxEntries = it.toInt().coerceAtLeast(1))) }
-            NumField("Durée maximale d'un trade (minutes)", sc.wsHoldMin.toDouble()) { set(sc.copy(wsHoldMin = it.toInt().coerceAtLeast(1))) }
-            SwitchRow("Jours ouvrés seulement", "Lundi à vendredi", sc.wsWeekdays) { set(sc.copy(wsWeekdays = it)) }
-            NumField("Take-profit (%)", sc.wsTp) { set(sc.copy(wsTp = it)) }
-            NumField("Stop-loss obligatoire (%)", sc.wsSl) { set(sc.copy(wsSl = it)) }
-            if (status.isNotEmpty()) Muted(status)
-            OutlinedButton(
-                onClick = {
-                    busy = true
-                    res = null
-                    scope.launch {
-                        try {
-                            val r = withContext(Dispatchers.IO) {
-                                WallStudy.run(ctx, cfg, tc, sc, 300) { msg = it }
-                            }
-                            DebugLog.logWall(cfg, tc, sc, r)
-                            res = r
-                            msg = "Terminé."
-                        } catch (e: Exception) {
-                            msg = "Échec : ${e.message}"
-                        }
-                        busy = false
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Calcul en cours…" else "Étudier l'heure (3 mois, bougies 5 min)") }
-            ExtendedSweepBlock(
-                label = "Balayage étendu Wall Street (~12 000 combinaisons)",
-                sc = sc, onApply = { set(it) }, title = "Wall Street",
-                make = { c, _ ->
-                    val syms = HistoryStore.symbols(c).take(300)
-                    if (syms.isEmpty()) throw java.io.IOException("Aucun historique local : téléchargez-le d'abord.")
-                    listOf<GBuilder>(WallBuilder(c, syms, tc))
-                }
-            )
-            if (msg.isNotEmpty()) Muted(msg)
-            val r = res
-            if (r != null) {
-                Text("Créneaux les plus mouvementés (jours ouvrés, heure locale)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                for (s in r.slots) {
-                    Muted("${s.label} · mouvement moyen ${fmtPct(s.avgAbs)} par bougie · volume ×${fmtNum(Math.round(s.avgRatio * 100) / 100.0)}")
-                }
-                Muted("Votre créneau (${sc.wsHour}:${if (sc.wsMinute < 10) "0" else ""}${sc.wsMinute}) se classe n° ${r.chosenRank} sur 48 en mouvement moyen.")
-                BtLine("Même règle d'entrée, DANS la fenêtre", r.inWin)
-                BtLine("Même règle d'entrée, HORS fenêtre (témoin)", r.outWin)
-                Muted("Si la fenêtre ne fait pas nettement mieux que le témoin, l'heure n'apporte rien. ${r.symbols} cryptos analysées.")
             }
         }
     }

@@ -1158,7 +1158,7 @@ fun HistoryCard(
                 Icon(if (open) OutIcons.Less else OutIcons.More, contentDescription = null)
             }
             if (open) {
-                Muted("Télécharge une fois l'historique des cryptos les plus échangées : 12 mois en bougies de 15 min et 1 h, 3 mois en 5 min. Ensuite, les backtests tournent sans réseau et sur une bien plus longue période.")
+                Muted("Télécharge une fois l'historique des cryptos les plus échangées : 12 mois en bougies de 15 min et 1 h, 3 mois en 5 min, et en 3 min pour BTC (12 mois) et les 100 premières cryptos (3 mois). Ensuite, les backtests tournent sans réseau et sur une bien plus longue période.")
                 Text("1. Historique sur le téléphone", fontWeight = FontWeight.SemiBold)
                 Muted(if (info.isEmpty()) "Aucun historique téléchargé." else info)
                 NumField("Nombre de cryptos (les plus liquides)", count) { count = it }

@@ -54,6 +54,7 @@ class VolumeService : Service() {
 
         fun intervalMs(i: String): Long = when (i) {
             "1m" -> 60_000L
+            "3m" -> 180_000L
             "15m" -> 900_000L
             "1h" -> 3_600_000L
             else -> 300_000L

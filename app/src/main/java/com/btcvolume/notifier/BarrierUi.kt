@@ -1,0 +1,171 @@
+package com.btcvolume.notifier
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun BarrierCards(cfg: Config, tc: TradeConfig) {
+    Text("Barrières de flux Bitcoin", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+    Muted(
+        "Une barrière s'ouvre quand une bougie fermée de Bitcoin varie d'au moins le seuil dans un sens ET que le MACD (DIF contre DEA) " +
+            "va dans le même sens : si la bougie arrive la première on attend le croisement, si le croisement est déjà fait on attend la bougie. " +
+            "Elle ouvre alors les jetons les plus actifs dans ce sens (simulation d'abord). Un signal contraire ne ferme rien : il est noté dans le journal. " +
+            "Chaque barrière est indépendante des autres. Le balayage 3 min demande l'historique 3 minutes : relancez le téléchargement (Trade > Historique)."
+    )
+    for (id in BarPrefs.IDS) BarrierCard(id)
+}
+
+private fun combosLabel(id: String): String = when (id) {
+    "BAR60" -> "~24 000 combinaisons"
+    "TOK3" -> "~3 000 combinaisons"
+    else -> "~28 000 combinaisons"
+}
+
+@Composable
+fun BarrierCard(id: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bc by remember { mutableStateOf(BarPrefs.load(ctx, id)) }
+    val set: (BarCfg) -> Unit = {
+        bc = it
+        BarPrefs.save(ctx, id, it)
+    }
+    val statuses by BarrierEngine.status.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    var res by remember { mutableStateOf<BResult?>(null) }
+    val token = id == "TOK3"
+    AppCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StratHeader(if (token) OutIcons.Science else OutIcons.Assess, BarPrefs.title(id), bc.on) { set(bc.copy(on = it)) }
+            Muted(
+                if (token) {
+                    "Même règle (bougie puis MACD) sur la bougie de 3 minutes de chaque jeton actif, sans attendre Bitcoin. Les 25 jetons les plus mobiles sont analysés à chaque clôture."
+                } else {
+                    "Flux de Bitcoin en bougies de ${BarPrefs.tf(id)}. Analyse à chaque clôture de bougie ; le flux en direct doit être actif et « Trading activé » sur oui."
+                }
+            )
+            NumField("Seuil de la bougie (%)", bc.thr) { set(bc.copy(thr = it.coerceAtLeast(0.05))) }
+            Text("MACD (DIF contre DEA)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            ChoiceRow(
+                listOf("0" to "Sans", "1" to "12/26/9", "2" to "8/17/9", "3" to "5/13/5"),
+                bc.macd.toString()
+            ) { set(bc.copy(macd = it.toInt())) }
+            if (bc.macd > 0) {
+                NumField("Bougie d'abord : attendre le croisement (bougies)", bc.waitCross.toDouble()) { set(bc.copy(waitCross = it.toInt().coerceIn(1, 20))) }
+                NumField("Croisement d'abord : attendre la bougie (bougies, 0 = sans limite)", bc.waitCandle.toDouble()) { set(bc.copy(waitCandle = it.toInt().coerceIn(0, 100))) }
+            }
+            NumField(
+                if (token) "Entrées maximales par bougie" else "Jetons ouverts à chaque déclenchement",
+                bc.k.toDouble()
+            ) { set(bc.copy(k = it.toInt().coerceIn(1, 10))) }
+            NumField("Take-profit (%)", bc.tp) { set(bc.copy(tp = it)) }
+            NumField("Stop-loss obligatoire (%)", bc.sl) { set(bc.copy(sl = it)) }
+            NumField("Durée maximale d'une position (minutes)", bc.holdMin.toDouble()) { set(bc.copy(holdMin = it.toInt().coerceAtLeast(1))) }
+            SwitchRow("Sens LONG", "Bougie haussière et DIF au-dessus du DEA.", bc.longOn) { set(bc.copy(longOn = it)) }
+            SwitchRow(
+                "Sens SHORT",
+                "Bougie baissière et DIF sous le DEA. Possible en simulation et sur le Futures Testnet seulement (refusé au comptant). Le journal du 23/11 montrait des shorts perdants.",
+                bc.shortOn
+            ) { set(bc.copy(shortOn = it)) }
+            val st = statuses[id]
+            if (!st.isNullOrEmpty()) Muted(st)
+            OutlinedButton(
+                onClick = {
+                    busy = true
+                    res = null
+                    scope.launch {
+                        try {
+                            val r = withContext(Dispatchers.IO) {
+                                if (token) BarrierSweep.runTokens(ctx, 100) { msg = it }
+                                else BarrierSweep.runBtc(ctx, BarPrefs.tf(id), 100) { msg = it }
+                            }
+                            DebugLog.logBarrier(r)
+                            res = r
+                            msg = "Terminé."
+                        } catch (e: Exception) {
+                            msg = "Échec : ${e.message}"
+                        }
+                        busy = false
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Calcul en cours…" else "Balayage étendu (${combosLabel(id)})") }
+            if (msg.isNotEmpty()) Muted(msg)
+            val r = res
+            if (r != null) BarrierResultView(r) { set(it(bc)) }
+        }
+    }
+}
+
+private fun r2(x: Double): Double = Math.round(x * 100) / 100.0
+
+@Composable
+fun BarrierResultView(r: BResult, onApply: ((BarCfg) -> BarCfg) -> Unit) {
+    Muted("${r.combos} combinaisons testées · ${r.events} ${r.unit} · ${r.trades} signaux simulés sur ${r.tokens} cryptos.")
+    Text(
+        "Seuil de hasard : t ≥ ${fmtNum(r2(r.threshold))} · ${r.above} combinaison(s) le dépassent",
+        fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+    )
+    Muted("Avec autant d'essais, une règle sans avantage réel atteindrait environ ce seuil par hasard. Seules les combinaisons au-dessus, et positives en validation, sont crédibles. ${r.note}")
+    Text("Walk-forward : choisir sur le passé, juger sur la période suivante", fontWeight = FontWeight.SemiBold)
+    r.folds.forEachIndexed { i, f ->
+        if (f == null) {
+            Muted("Période ${i + 1} : pas assez d'événements pour choisir.")
+        } else {
+            Text("Période ${i + 1} · ${f.label}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Muted("Optimisation : ${f.trainN} ${r.unit} · ${fmtPct(f.trainAvg)} par événement")
+            Text("Validation : ${f.validN} ${r.unit} · ${fmtPct(f.validAvg)} par événement", color = pnlColor(f.validAvg), fontSize = 12.sp)
+        }
+    }
+    if (r.pooledN > 0) {
+        Text(
+            "Total validé : ${r.pooledN} ${r.unit} · ${fmtPct(r.pooledAvg)} par événement · PF ${fmtPf(r.pooledPf)} · réussite ${r.pooledWin} %",
+            color = pnlColor(r.pooledAvg), fontWeight = FontWeight.Bold
+        )
+        val verdict = when {
+            r.pooledN < 15 -> "? trop peu d'événements validés pour conclure"
+            r.pooledAvg > 0 && r.pooledPf > 1.1 -> "✓ reste positif hors échantillon"
+            else -> "✗ pas rentable hors échantillon"
+        }
+        Text(verdict, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+    Text("Meilleures combinaisons (par statistique t sur les événements)", fontWeight = FontWeight.SemiBold)
+    if (r.top.isEmpty()) Muted("Aucune combinaison avec assez d'événements.")
+    r.top.take(5).forEachIndexed { i, t ->
+        AppCard {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("#${i + 1} · ${t.label}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(
+                    "${t.n} ${r.unit} · ${fmtPct(t.avg)} par événement · PF ${fmtPf(t.pf)} · réussite ${t.winPct} %",
+                    color = pnlColor(t.avg), fontSize = 12.sp
+                )
+                Muted("t = ${fmtNum(r2(t.t))} (seuil ${fmtNum(r2(r.threshold))})")
+                TextButton(onClick = { onApply(t.apply) }) { Text("Appliquer ces réglages") }
+            }
+        }
+    }
+    Muted("Biais de survie, frais fixes de 0,2 %, SL supposé touché avant le TP dans une même bougie, entrée à l'ouverture de la bougie suivante.")
+}

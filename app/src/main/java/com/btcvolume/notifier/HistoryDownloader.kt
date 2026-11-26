@@ -28,7 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 
 object HistoryDownloader {
-    private val INTERVALS = listOf("1h", "15m", "5m")
+    private val INTERVALS = listOf("1h", "15m", "5m", "3m")
+    private const val TOKENS_3M = 100   // le 3 min est téléchargé pour BTC et les 100 cryptos les plus échangées
     private val archiveFails = AtomicInteger(0)
 
     @Volatile
@@ -77,7 +78,10 @@ object HistoryDownloader {
         HistoryStore.saveSymbols(c, bases)
 
         val tasks = ArrayList<Pair<String, String>>()
-        for (b in bases) for (iv in INTERVALS) tasks.add(Pair(b, iv))
+        for ((bi, b) in bases.withIndex()) for (iv in INTERVALS) {
+            if (iv == "3m" && b != "BTC" && bi >= TOKENS_3M) continue
+            tasks.add(Pair(b, iv))
+        }
         HistState.total.value = tasks.size
 
         val idx = AtomicInteger(0)
@@ -99,7 +103,7 @@ object HistoryDownloader {
                         }
                         if (HistState.cancel) break
                         try {
-                            downloadOne(c, base, iv, if (iv == "5m") months5m else 12)
+                            downloadOne(c, base, iv, if (iv == "3m" && base == "BTC") 12 else if (iv == "5m" || iv == "3m") months5m else 12)
                         } catch (e: Exception) {
                             HistState.errors.value = errs.incrementAndGet()
                             HistState.lastError.value = "$base $iv : ${e.message}"

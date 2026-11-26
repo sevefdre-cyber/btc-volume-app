@@ -230,6 +230,7 @@ object Lab {
                     else -> if (r.rank <= 10 && r.d15 >= 5) "LONG" else if (r.rank > n - 10 && r.d15 <= -5) "SHORT" else null
                 }
                 if (side == null) continue
+                if (side == "SHORT" || v.trig == 0) continue   // score et shorts : significativement négatifs (journal du 23/11)
                 val key = "$vi:${r.symbol}"
                 if (now - (cooldown[key] ?: 0L) < 30 * 60_000L) continue
                 var busy = false

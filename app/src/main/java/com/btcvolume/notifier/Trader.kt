@@ -123,6 +123,11 @@ object Trader {
         Positions.load(c)
         val tc0 = TradePrefs.load(c)
         val tc = tc0.copy(tpPct = tpOv ?: tc0.tpPct, slPct = slOv ?: tc0.slPct)
+        if (Positions.items.value.any { it.status == "OPEN" && it.mode == tc.env && it.symbol == base }) {
+            val dup = "Une position est déjà ouverte sur $base"
+            DebugLog.log("ORDRE", "ACHAT ignoré $base source=$source strat=${strategy.ifEmpty { "-" }} : $dup")
+            return TradeResult(false, dup)
+        }
         val block = check(tc)
         if (block != null) {
             DebugLog.log("ORDRE", "ACHAT refusé $base source=$source strat=${strategy.ifEmpty { "-" }} : $block")

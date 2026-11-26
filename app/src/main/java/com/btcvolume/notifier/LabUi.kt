@@ -55,7 +55,7 @@ fun LabCard(cfg: Config, update: (Config) -> Unit) {
                 Icon(if (open) OutIcons.Less else OutIcons.More, contentDescription = null)
             }
             if (open) {
-                Muted("Des dizaines de variantes ouvrent en permanence des positions FANTÔMES (aucun ordre) sur les jetons les mieux scorés, en LONG ou en SHORT selon le score, avec les coûts estimés par jeton. Le rapport dit lesquelles se comportent le mieux ; vous pouvez ensuite en ouvrir une en position visible : manuelle, semi-automatique (notification avec bouton) ou automatique. Nécessite le flux en direct.")
+                Muted("Depuis la v16, seules les variantes « mouvement brusque » et « rang » en LONG tournent : le score et les shorts étaient significativement négatifs dans le journal du 23/11. Les variantes ouvrent des positions FANTÔMES (aucun ordre) sur les jetons les mieux scorés, avec les coûts estimés par jeton. Le rapport dit lesquelles se comportent le mieux ; vous pouvez ensuite en ouvrir une en position visible : manuelle, semi-automatique (notification avec bouton) ou automatique. Nécessite le flux en direct.")
                 SwitchRow("Laboratoire actif", "Tourne tant que le flux en direct est ouvert (service démarré ou écran visible).", cfg.labOn) {
                     update(cfg.copy(labOn = it))
                 }

@@ -79,8 +79,12 @@ object Journal {
         valid(closed).groupBy {
             when (it.strategy) {
                 "RANK" -> "Classement"
-                "RSI" -> "RSI + MACD"
-                "WALL" -> "Wall Street"
+                "RSI" -> "RSI + MACD (ancienne)"
+                "WALL" -> "Wall Street (ancienne)"
+                "BAR3" -> "Barrière BTC 3 min"
+                "BAR15" -> "Barrière BTC 15 min"
+                "BAR60" -> "Barrière BTC 1 h"
+                "TOK3" -> "Mode jeton 3 min"
                 "SCAN" -> "Scan automatique"
                 else -> if (it.strategy.startsWith("LAB")) "Laboratoire" else "Alertes / manuel"
             }
