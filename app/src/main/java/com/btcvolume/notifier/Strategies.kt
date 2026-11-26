@@ -22,7 +22,9 @@ data class StratConfig(
     val rankExitDrop: Int = 8,
     val rankMaxHoldMin: Int = 360,
     val rankTp: Double = 15.0,
-    val rankSl: Double = 3.0
+    val rankSl: Double = 3.0,
+    val rankGateOn: Boolean = false,     // n'entre que sous une barrière ouverte
+    val rankGateMask: Int = 7            // 1 = 3 min, 2 = 15 min, 4 = 1 h
 )
 
 object StratPrefs {
@@ -43,7 +45,9 @@ object StratPrefs {
             rankExitDrop = p.getInt("rankExitDrop", x.rankExitDrop),
             rankMaxHoldMin = p.getInt("rankMaxHoldMin", x.rankMaxHoldMin),
             rankTp = p.d("rankTp", x.rankTp),
-            rankSl = p.d("rankSl", x.rankSl)
+            rankSl = p.d("rankSl", x.rankSl),
+            rankGateOn = p.getBoolean("rankGateOn", x.rankGateOn),
+            rankGateMask = p.getInt("rankGateMask", x.rankGateMask)
         )
     }
 
@@ -54,6 +58,7 @@ object StratPrefs {
             .putString("rankVarMax", s.rankVarMax.toString()).putInt("rankExitBelow", s.rankExitBelow)
             .putInt("rankExitDrop", s.rankExitDrop).putInt("rankMaxHoldMin", s.rankMaxHoldMin)
             .putString("rankTp", s.rankTp.toString()).putString("rankSl", s.rankSl.toString())
+            .putBoolean("rankGateOn", s.rankGateOn).putInt("rankGateMask", s.rankGateMask)
             .apply()
     }
 }
@@ -224,6 +229,10 @@ object StrategyRunner {
         }
         if (cfg.btcFilter && ScanState.btcBlocked.value) {
             rankStatus.value = "En pause : état de Bitcoin défavorable"
+            return
+        }
+        if (sc.rankGateOn && !BarrierGate.allows(sc.rankGateMask)) {
+            rankStatus.value = "En attente d'une barrière ouverte : " + BarrierGate.names(sc.rankGateMask)
             return
         }
         var msg: String? = null

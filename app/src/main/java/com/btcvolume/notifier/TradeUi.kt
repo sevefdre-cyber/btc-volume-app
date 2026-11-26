@@ -340,6 +340,12 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                     }
                     if (strategyOpen) {
                         Muted("Achat au marché du montant fixé, puis vente automatique par un ordre OCO placé sur Binance : take-profit au-dessus, stop-loss en dessous. Si l'OCO est refusé, la position est revendue aussitôt.")
+                        SwitchRow(
+                            "Scan de volume en marche",
+                            "Arrêté : aucun achat automatique et aucun bouton « Acheter » dans les alertes (les alertes de volume continuent). Le classement, les barrières et le laboratoire ne sont pas touchés. L'interrupteur général coupe tout.",
+                            tc.scanOn
+                        ) { updateTc(tc.copy(scanOn = it)) }
+                        GateSection(tc.scanGateOn, tc.scanGateMask) { on, m -> updateTc(tc.copy(scanGateOn = on, scanGateMask = m)) }
                         Text("Déclenchement des ordres")
                         ChoiceRow(
                             listOf("MANUAL" to "Manuel", "SEMI" to "Semi-auto", "AUTO" to "Automatique"),

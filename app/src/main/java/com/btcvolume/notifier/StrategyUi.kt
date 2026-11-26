@@ -73,6 +73,7 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
     AppCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StratHeader(OutIcons.Trade, "1 · Montée dans le classement", sc.rankOn) { set(sc.copy(rankOn = it)) }
+            GateSection(sc.rankGateOn, sc.rankGateMask) { on, m -> set(sc.copy(rankGateOn = on, rankGateMask = m)) }
             Muted("Le classement trie les jetons par variation sur 24 h glissantes : (prix actuel − prix d'ouverture) / prix d'ouverture × 100. On entre quand un jeton grimpe vite vers le haut du classement, on sort quand son rang se dégrade. Il faut que le flux en direct soit actif (service démarré ou écran visible) et que « Trading activé » soit sur oui.")
             NumField("Entrer si le rang est dans le top (N)", sc.rankTopN.toDouble()) { set(sc.copy(rankTopN = it.toInt().coerceAtLeast(1))) }
             NumField("… et a gagné au moins (places)", sc.rankGain.toDouble()) { set(sc.copy(rankGain = it.toInt().coerceAtLeast(1))) }

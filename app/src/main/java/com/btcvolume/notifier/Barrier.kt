@@ -23,7 +23,9 @@ data class BarCfg(
     val sl: Double = 1.5,
     val holdMin: Int = 90,         // durée maximale d'une position, en minutes
     val longOn: Boolean = true,
-    val shortOn: Boolean = false
+    val shortOn: Boolean = false,
+    val openMin: Int = 30,         // durée pendant laquelle la barrière reste ouverte pour le scan et le classement
+    val trade: Boolean = true      // la barrière ouvre elle-même des positions (sinon elle sert seulement de porte)
 )
 
 object BarPrefs {
@@ -43,8 +45,8 @@ object BarPrefs {
     }
 
     fun defaults(id: String): BarCfg = when (id) {
-        "BAR15" -> BarCfg(thr = 1.2, tp = 4.0, sl = 2.0, holdMin = 360)
-        "BAR60" -> BarCfg(thr = 2.0, tp = 5.0, sl = 3.0, holdMin = 1440)
+        "BAR15" -> BarCfg(thr = 1.2, tp = 4.0, sl = 2.0, holdMin = 360, openMin = 90)
+        "BAR60" -> BarCfg(thr = 2.0, tp = 5.0, sl = 3.0, holdMin = 1440, openMin = 240)
         "TOK3" -> BarCfg(thr = 0.65, tp = 2.0, sl = 1.2, holdMin = 60, k = 2)
         else -> BarCfg(thr = 0.65, tp = 2.5, sl = 1.5, holdMin = 90)
     }
@@ -66,7 +68,9 @@ object BarPrefs {
             sl = dbl("sl", d.sl),
             holdMin = p.getInt("$id.hold", d.holdMin),
             longOn = p.getBoolean("$id.long", d.longOn),
-            shortOn = p.getBoolean("$id.short", d.shortOn)
+            shortOn = p.getBoolean("$id.short", d.shortOn),
+            openMin = p.getInt("$id.open", d.openMin),
+            trade = p.getBoolean("$id.trade", d.trade)
         )
     }
 
@@ -83,6 +87,8 @@ object BarPrefs {
             .putInt("$id.hold", x.holdMin)
             .putBoolean("$id.long", x.longOn)
             .putBoolean("$id.short", x.shortOn)
+            .putInt("$id.open", x.openMin)
+            .putBoolean("$id.trade", x.trade)
             .apply()
     }
 }
@@ -166,6 +172,57 @@ object BarrierLogic {
     }
 }
 
+/**
+ * État « ouverte / fermée » de chaque barrière BTC, lu par le scan de volume et par le classement.
+ * Une barrière LONG ouverte reste ouverte [BarCfg.openMin] minutes ; un signal contraire la ferme plus tôt.
+ * Ces deux stratégies n'achètent qu'en long : une barrière SHORT ouverte ne les autorise pas.
+ */
+object BarrierGate {
+    private class GState(val dir: Int, val until: Long)
+
+    private val state = ConcurrentHashMap<String, GState>()
+    private val GATES = listOf("BAR3", "BAR15", "BAR60")
+
+    fun bit(id: String): Int = when (id) {
+        "BAR3" -> 1
+        "BAR15" -> 2
+        "BAR60" -> 4
+        else -> 0
+    }
+
+    fun update(id: String, dir: Int, minutes: Int) {
+        state[id] = GState(dir, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
+    }
+
+    /** Vrai si au moins une des barrières choisies est ouverte en LONG. */
+    fun allows(mask: Int): Boolean {
+        val now = System.currentTimeMillis()
+        for (id in GATES) {
+            if (mask and bit(id) == 0) continue
+            val s = state[id] ?: continue
+            if (s.dir > 0 && now < s.until) return true
+        }
+        return false
+    }
+
+    fun names(mask: Int): String {
+        val out = ArrayList<String>()
+        if (mask and 1 != 0) out.add("3 min")
+        if (mask and 2 != 0) out.add("15 min")
+        if (mask and 4 != 0) out.add("1 h")
+        return if (out.isEmpty()) "aucune barrière choisie" else out.joinToString(" / ")
+    }
+
+    fun describe(id: String): String {
+        val s = state[id] ?: return "fermée"
+        val now = System.currentTimeMillis()
+        if (now >= s.until) return "fermée"
+        val sens = if (s.dir > 0) "LONG" else "SHORT"
+        val end = String.format(Locale.US, "%tH:%<tM", s.until)
+        return if (s.dir > 0) "ouverte ($sens) jusqu'à $end" else "signal $sens jusqu'à $end : fermée pour le scan et le classement"
+    }
+}
+
 /** Surveille la clôture de chaque bougie et ouvre les positions (par Trader, mêmes protections que les autres stratégies). */
 object BarrierEngine {
     val status = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -237,9 +294,14 @@ object BarrierEngine {
             return
         }
         val side = if (dir > 0) "LONG" else "SHORT"
+        BarrierGate.update(id, dir, cfg.openMin)
         DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side bougie BTC ${pct(v.ret)} DIF=${DebugLog.f(v.dif, 2)} DEA=${DebugLog.f(v.dea, 2)}")
         setStatus(id, "Barrière ouverte ($side) à $stamp : bougie BTC ${pct(v.ret)}")
         notePositions(id, tc, side)
+        if (!cfg.trade) {
+            DebugLog.log("BARRIERE", "$id sert de porte seulement : barrière $side ouverte ${cfg.openMin} min pour le scan et le classement, aucune position propre")
+            return
+        }
         val allowed = if (dir > 0) cfg.longOn else cfg.shortOn
         if (!allowed) {
             DebugLog.log("BARRIERE", "$id sens $side désactivé : signal noté, aucune position ouverte")

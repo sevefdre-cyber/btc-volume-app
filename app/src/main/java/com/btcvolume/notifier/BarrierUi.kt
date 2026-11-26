@@ -67,6 +67,14 @@ fun BarrierCard(id: String) {
                 }
             )
             NumField("Seuil de la bougie (%)", bc.thr) { set(bc.copy(thr = it.coerceAtLeast(0.05))) }
+            if (!token) {
+                NumField("Durée d'ouverture pour le scan et le classement (minutes)", bc.openMin.toDouble()) { set(bc.copy(openMin = it.toInt().coerceIn(1, 1440))) }
+                SwitchRow(
+                    "La barrière ouvre elle-même des positions",
+                    "Désactivé : elle sert seulement de porte au scan de volume et au classement, sans position propre.",
+                    bc.trade
+                ) { set(bc.copy(trade = it)) }
+            }
             Text("MACD (DIF contre DEA)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
             ChoiceRow(
                 listOf("0" to "Sans", "1" to "12/26/9", "2" to "8/17/9", "3" to "5/13/5"),
@@ -91,6 +99,7 @@ fun BarrierCard(id: String) {
             ) { set(bc.copy(shortOn = it)) }
             val st = statuses[id]
             if (!st.isNullOrEmpty()) Muted(st)
+            if (!token) Muted("Porte pour le scan et le classement : " + BarrierGate.describe(id))
             OutlinedButton(
                 onClick = {
                     busy = true
@@ -168,4 +177,29 @@ fun BarrierResultView(r: BResult, onApply: ((BarCfg) -> BarCfg) -> Unit) {
         }
     }
     Muted("Biais de survie, frais fixes de 0,2 %, SL supposé touché avant le TP dans une même bougie, entrée à l'ouverture de la bougie suivante.")
+}
+
+/**
+ * « Fonctionner sous la barrière » : la stratégie n'ouvre une position que si l'une des barrières choisies est ouverte
+ * (barrière LONG, durée réglable, fermée plus tôt par un signal contraire).
+ */
+@Composable
+fun GateSection(on: Boolean, mask: Int, onChange: (Boolean, Int) -> Unit) {
+    val ctx = LocalContext.current
+    SwitchRow(
+        "Fonctionner sous la barrière",
+        "Les entrées de cette stratégie ne sont permises que lorsqu'une des barrières BTC choisies est ouverte en LONG. Les sorties ne changent pas.",
+        on
+    ) { onChange(it, mask) }
+    if (on) {
+        for ((bit, id, label) in listOf(Triple(1, "BAR3", "Barrière 3 min"), Triple(2, "BAR15", "Barrière 15 min"), Triple(4, "BAR60", "Barrière 1 h"))) {
+            val active = BarPrefs.load(ctx, id).on
+            SwitchRow(
+                label,
+                if (active) "Porte : " + BarrierGate.describe(id) else "Cette barrière est désactivée : activez-la plus bas, sinon elle ne s'ouvrira jamais.",
+                mask and bit != 0
+            ) { onChange(true, if (it) mask or bit else mask and bit.inv()) }
+        }
+        if (mask == 0) Muted("Aucune barrière choisie : la stratégie n'entrera jamais.")
+    }
 }
