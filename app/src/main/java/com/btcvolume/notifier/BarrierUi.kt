@@ -26,13 +26,14 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun BarrierCards(cfg: Config, tc: TradeConfig) {
-    Text("Barrières de flux Bitcoin", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    Muted(
-        "Une barrière s'ouvre quand une bougie fermée de Bitcoin varie d'au moins le seuil dans un sens ET que le MACD (DIF contre DEA) " +
-            "va dans le même sens : si la bougie arrive la première on attend le croisement, si le croisement est déjà fait on attend la bougie. " +
-            "Elle ouvre alors les jetons les plus actifs dans ce sens (simulation d'abord). Un signal contraire ne ferme rien : il est noté dans le journal. " +
-            "Chaque barrière est indépendante des autres. Le balayage 3 min demande l'historique 3 minutes : relancez le téléchargement (Trade > Historique)."
-    )
+    Accordion(key = "bar-help", icon = OutIcons.Assess, title = "Barrières BTC · principe", summary = "Comment fonctionne une barrière") {
+        Muted(
+            "Une barrière s'ouvre quand une bougie fermée de Bitcoin varie d'au moins le seuil dans un sens ET que le MACD (DIF contre DEA) " +
+                "va dans le même sens : si la bougie arrive la première on attend le croisement, si le croisement est déjà fait on attend la bougie. " +
+                "Elle ouvre alors les jetons les plus actifs dans ce sens (simulation d'abord). Un signal contraire ne ferme rien : il est noté dans le journal. " +
+                "Chaque barrière est indépendante des autres. Le balayage 3 min demande l'historique 3 minutes : relancez le téléchargement (Trade > Historique)."
+        )
+    }
     for (id in BarPrefs.IDS) BarrierCard(id)
 }
 
@@ -56,9 +57,14 @@ fun BarrierCard(id: String) {
     var msg by remember { mutableStateOf("") }
     var res by remember { mutableStateOf<BResult?>(null) }
     val token = id == "TOK3"
-    AppCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StratHeader(if (token) OutIcons.Science else OutIcons.Assess, BarPrefs.title(id), bc.on) { set(bc.copy(on = it)) }
+    val tick = rememberTick()
+    Accordion(
+        key = "strat-$id", icon = if (token) OutIcons.Science else OutIcons.Assess, title = BarPrefs.title(id),
+        summary = if (!bc.on) "Arrêtée"
+        else if (token) (statuses[id] ?: "À l'écoute des bougies de 3 min").take(90)
+        else (if (tick >= 0) "Porte : " + BarrierGate.describe(id) else ""),
+        switch = bc.on, onSwitch = { set(bc.copy(on = it)) }
+    ) {
             Muted(
                 if (token) {
                     "Même règle (bougie puis MACD) sur la bougie de 3 minutes de chaque jeton actif, sans attendre Bitcoin. Les 25 jetons les plus mobiles sont analysés à chaque clôture."
@@ -126,7 +132,6 @@ fun BarrierCard(id: String) {
             if (msg.isNotEmpty()) Muted(msg)
             val r = res
             if (r != null) BarrierResultView(r) { set(it(bc)) }
-        }
     }
 }
 

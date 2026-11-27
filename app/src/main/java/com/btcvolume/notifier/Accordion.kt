@@ -1,0 +1,150 @@
+package com.btcvolume.notifier
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/** Quand c'est vrai, [AppCard] se dessine sans cadre : on peut ainsi ranger une ancienne carte dans un déroulant sans double bordure. */
+val LocalFlatCards = compositionLocalOf { false }
+
+/** Valeur qui change toutes les [ms] millisecondes : sert à rafraîchir des états qui ne sont pas observables (porte d'une barrière). */
+@Composable
+fun rememberTick(ms: Long = 5000L): Int {
+    var t by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(ms)
+            t++
+        }
+    }
+    return t
+}
+
+/**
+ * Ligne repliable : un appui sur l'en-tête développe ou replie les réglages. L'en-tête garde, toujours visibles,
+ * le titre, un résumé d'état et, si [switch] est fourni, l'interrupteur marche / arrêt.
+ */
+@Composable
+fun Accordion(
+    key: String,
+    icon: ImageVector?,
+    title: String,
+    summary: String = "",
+    switch: Boolean? = null,
+    onSwitch: ((Boolean) -> Unit)? = null,
+    startOpen: Boolean = false,
+    wrapCards: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var open by rememberSaveable(key) { mutableStateOf(startOpen) }
+    AppCard {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    if (summary.isNotEmpty()) Muted(summary)
+                }
+                if (switch != null && onSwitch != null) {
+                    Switch(checked = switch, onCheckedChange = onSwitch)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Icon(if (open) OutIcons.Less else OutIcons.More, contentDescription = null)
+            }
+            if (open) {
+                Column(
+                    Modifier.padding(top = 4.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (wrapCards) {
+                        CompositionLocalProvider(LocalFlatCards provides true) { content() }
+                    } else {
+                        content()
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun scanSummary(tc: TradeConfig): String {
+    val mode = when (tc.trigger) {
+        "SEMI" -> "semi-auto"
+        "AUTO" -> "automatique"
+        else -> "manuel"
+    }
+    val gate = if (tc.scanGateOn) " · sous barrière " + BarrierGate.names(tc.scanGateMask) else ""
+    return (if (tc.scanOn) "En marche · $mode" else "Arrêté") + gate
+}
+
+private fun shortName(id: String): String = when (id) {
+    "BAR3" -> "BTC 3 min"
+    "BAR15" -> "BTC 15 min"
+    "BAR60" -> "BTC 1 h"
+    else -> "Jetons 3 min"
+}
+
+/** Flux de barrière actifs, affichés dans la carte « Surveillance active » de l'écran de scan. */
+@Composable
+fun BarrierFlowLines(statuses: Map<String, String>, tick: Int) {
+    val ctx = LocalContext.current
+    val on = BarPrefs.IDS.filter { BarPrefs.load(ctx, it).on }
+    if (on.isEmpty()) {
+        Muted("Barrières BTC : aucune activée (Trade > Stratégies).")
+        return
+    }
+    Text("Flux de barrière actifs", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    for (id in on) {
+        val gate = if (id == "TOK3") "à l'écoute des bougies de 3 min" else BarrierGate.describe(id)
+        val open = gate.startsWith("ouverte")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(if (open) UpColor else MaterialTheme.colorScheme.outline, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(shortName(id), fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(gate, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val st = statuses[id]
+        if (!st.isNullOrEmpty() && tick >= 0) Muted(st)
+    }
+}

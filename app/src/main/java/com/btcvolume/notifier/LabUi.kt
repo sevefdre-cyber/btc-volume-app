@@ -42,19 +42,12 @@ fun LabCard(cfg: Config, update: (Config) -> Unit) {
     var msg by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    AppCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { open = !open },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconTitle(OutIcons.Science, "Laboratoire (tests en arrière-plan)", MaterialTheme.colorScheme.primary)
-                Icon(if (open) OutIcons.Less else OutIcons.More, contentDescription = null)
-            }
-            if (open) {
+    Accordion(
+        key = "strat-lab", icon = OutIcons.Science, title = "Laboratoire · tests en arrière-plan",
+        summary = if (cfg.labOn) status.take(80).ifEmpty { "En marche" } else "Arrêté",
+        switch = cfg.labOn, onSwitch = { update(cfg.copy(labOn = it)) }
+    ) {
+            run {
                 Muted("Depuis la v16, seules les variantes « mouvement brusque » et « rang » en LONG tournent : le score et les shorts étaient significativement négatifs dans le journal du 23/11. Les variantes ouvrent des positions FANTÔMES (aucun ordre) sur les jetons les mieux scorés, avec les coûts estimés par jeton. Le rapport dit lesquelles se comportent le mieux ; vous pouvez ensuite en ouvrir une en position visible : manuelle, semi-automatique (notification avec bouton) ou automatique. Nécessite le flux en direct.")
                 SwitchRow("Laboratoire actif", "Tourne tant que le flux en direct est ouvert (service démarré ou écran visible).", cfg.labOn) {
                     update(cfg.copy(labOn = it))
@@ -106,6 +99,5 @@ fun LabCard(cfg: Config, update: (Config) -> Unit) {
                 }
                 if (msg.isNotEmpty()) Muted(msg)
             }
-        }
     }
 }

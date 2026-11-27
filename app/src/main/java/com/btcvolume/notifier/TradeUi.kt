@@ -326,25 +326,16 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
         }
 
         item {
-            AppCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { strategyOpen = !strategyOpen },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconTitle(OutIcons.Tune, "Stratégie & configuration spot", MaterialTheme.colorScheme.primary)
-                        Icon(if (strategyOpen) OutIcons.Less else OutIcons.More, contentDescription = null)
-                    }
-                    if (strategyOpen) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Stratégies", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Muted("Chaque stratégie a son interrupteur marche / arrêt ; un appui sur son nom ouvre ses réglages. Désactivées par défaut. Elles utilisent les protections communes (stop-loss obligatoire, perte maximale par jour, nombre maximal de positions, arrêt d'urgence) et le mode choisi dans Réglages (simulation, Testnet ou réel). Testez-les d'abord avec le backtest puis en simulation.")
+                Accordion(
+                    key = "strat-scan", icon = OutIcons.Tune, title = "Stratégie générale · scan de volume",
+                    summary = scanSummary(tc),
+                    switch = tc.scanOn, onSwitch = { updateTc(tc.copy(scanOn = it)) }
+                ) {
+                    run {
                         Muted("Achat au marché du montant fixé, puis vente automatique par un ordre OCO placé sur Binance : take-profit au-dessus, stop-loss en dessous. Si l'OCO est refusé, la position est revendue aussitôt.")
-                        SwitchRow(
-                            "Scan de volume en marche",
-                            "Arrêté : aucun achat automatique et aucun bouton « Acheter » dans les alertes (les alertes de volume continuent). Le classement, les barrières et le laboratoire ne sont pas touchés. L'interrupteur général coupe tout.",
-                            tc.scanOn
-                        ) { updateTc(tc.copy(scanOn = it)) }
                         GateSection(tc.scanGateOn, tc.scanGateMask) { on, m -> updateTc(tc.copy(scanGateOn = on, scanGateMask = m)) }
                         Text("Déclenchement des ordres")
                         ChoiceRow(
@@ -411,16 +402,15 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                             }
                         }
                         Muted("Le stop-loss et la limite de perte journalière sont obligatoires : sans eux, aucun achat n'est envoyé.")
-                        StrategyPack(cfg, tc)
                     }
                 }
+                StrategyPack(cfg, update, tc)
             }
         }
 
-        item { JournalCard(closedList, tc) }
-        item { BacktestCard(cfg, tc, update, updateTc) }
-        item { HistoryCard(cfg, tc, update, updateTc) }
-        item { LabCard(cfg, update) }
+        item { Accordion("tools-journal", OutIcons.Assess, "Journal et statistiques", "Résultats des opérations clôturées", wrapCards = true) { JournalCard(closedList, tc) } }
+        item { Accordion("tools-backtest", OutIcons.Science, "Backtest", "Tester les stratégies sur l'historique", wrapCards = true) { BacktestCard(cfg, tc, update, updateTc) } }
+        item { Accordion("tools-history", OutIcons.Storage, "Historique des données", "Données téléchargées sur le téléphone", wrapCards = true) { HistoryCard(cfg, tc, update, updateTc) } }
 
         item { Text("Jetons sélectionnés par les alertes", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
         item {

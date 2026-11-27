@@ -49,17 +49,16 @@ fun StratHeader(icon: ImageVector, title: String, on: Boolean, onToggle: (Boolea
 
 /** Le classement et les barrières BTC, intégrés au menu « Stratégie & configuration spot ». */
 @Composable
-fun StrategyPack(cfg: Config, tc: TradeConfig) {
+fun StrategyPack(cfg: Config, update: (Config) -> Unit, tc: TradeConfig) {
     val ctx = LocalContext.current
     var sc by remember { mutableStateOf(StratPrefs.load(ctx)) }
     val set: (StratConfig) -> Unit = {
         sc = it
         StratPrefs.save(ctx, it)
     }
-    Text("Stratégies automatiques", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    Muted("Désactivées par défaut. Elles utilisent les protections communes (stop-loss obligatoire, perte maximale par jour, nombre maximal de positions, arrêt d'urgence) et le mode choisi dans Réglages (simulation, Testnet ou réel). Testez-les d'abord avec le backtest puis en simulation.")
     RankStrategyCard(sc, set, cfg, tc)
     BarrierCards(cfg, tc)
+    LabCard(cfg, update)
 }
 
 @Composable
@@ -70,9 +69,13 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<RankBtRow>?>(null) }
-    AppCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StratHeader(OutIcons.Trade, "1 · Montée dans le classement", sc.rankOn) { set(sc.copy(rankOn = it)) }
+    val tick = rememberTick()
+    Accordion(
+        key = "strat-rank", icon = OutIcons.Trade, title = "Classement · montée dans le classement",
+        summary = (if (sc.rankOn) status.ifEmpty { "En marche" }.take(80) else "Arrêtée") +
+            (if (sc.rankGateOn && tick >= 0) " · sous barrière " + BarrierGate.names(sc.rankGateMask) else ""),
+        switch = sc.rankOn, onSwitch = { set(sc.copy(rankOn = it)) }
+    ) {
             GateSection(sc.rankGateOn, sc.rankGateMask) { on, m -> set(sc.copy(rankGateOn = on, rankGateMask = m)) }
             Muted("Le classement trie les jetons par variation sur 24 h glissantes : (prix actuel − prix d'ouverture) / prix d'ouverture × 100. On entre quand un jeton grimpe vite vers le haut du classement, on sort quand son rang se dégrade. Il faut que le flux en direct soit actif (service démarré ou écran visible) et que « Trading activé » soit sur oui.")
             NumField("Entrer si le rang est dans le top (N)", sc.rankTopN.toDouble()) { set(sc.copy(rankTopN = it.toInt().coerceAtLeast(1))) }
@@ -125,7 +128,6 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
                 }
                 Muted("Classement reconstitué toutes les 5 minutes à partir de l'historique local : les mouvements plus rapides que 5 minutes ne sont pas visibles. Biais de survie et glissement uniforme.")
             }
-        }
     }
 }
 

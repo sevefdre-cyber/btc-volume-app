@@ -133,6 +133,10 @@ fun MainScreen() {
 
 @Composable
 fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalFlatCards.current) {
+        Column(modifier.fillMaxWidth(), content = content)
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -263,6 +267,8 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
                     if (running && monitored > 0) {
                         Muted("$monitored cryptos surveillées sur $total paires USDT")
                     }
+                    val barStatus by BarrierEngine.status.collectAsState()
+                    BarrierFlowLines(barStatus, rememberTick())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
@@ -453,12 +459,7 @@ fun SymbolEditor(symbols: Set<String>, onChange: (Set<String>) -> Unit) {
 
 @Composable
 fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    AppCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            content()
-        }
-    }
+    Accordion(key = "section-$title", icon = null, title = title, content = content)
 }
 
 @Composable
