@@ -145,7 +145,7 @@ class VolumeService : Service() {
     private fun notifyHits(hits: List<ScanRow>, cfg: Config) {
         val nm = getSystemService(NotificationManager::class.java)
         val tc = TradePrefs.load(this)
-        val semi = tc.enabled && tc.scanOn && tc.trigger == "SEMI" && (!tc.scanGateOn || BarrierGate.allows(tc.scanGateMask))
+        val semi = tc.enabled && tc.scanOn && tc.trigger == "SEMI" && (!tc.scanGateOn || BarrierGate.allows(tc.scanGateMask)) && Conductor.allows(tc, "LONG", "SCAN")
         if (cfg.notifMode == "SUMMARY" && !semi) {
             val style = Notification.InboxStyle()
             for (h in hits.take(5)) {
@@ -203,6 +203,10 @@ class VolumeService : Service() {
     private fun autoTrade(hits: List<ScanRow>) {
         val tc = TradePrefs.load(this)
         if (!tc.enabled || !tc.scanOn || tc.trigger != "AUTO") return
+        if (!Conductor.allows(tc, "LONG", "SCAN")) {
+            DebugLog.log("STRAT", "SCAN ${hits.size} alerte(s) ignorée(s) : ${Conductor.why(tc, "LONG")}")
+            return
+        }
         if (tc.scanGateOn && !BarrierGate.allows(tc.scanGateMask)) {
             DebugLog.log("STRAT", "SCAN ${hits.size} alerte(s) ignorée(s) : aucune barrière ouverte (${BarrierGate.names(tc.scanGateMask)})")
             return

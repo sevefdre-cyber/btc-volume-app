@@ -63,71 +63,65 @@ fun StrategyPack(cfg: Config, update: (Config) -> Unit, tc: TradeConfig) {
 
 @Composable
 fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, tc: TradeConfig) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val status by StrategyRunner.rankStatus.collectAsState()
-    var busy by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf("") }
-    var rows by remember { mutableStateOf<List<RankBtRow>?>(null) }
     val tick = rememberTick()
     Accordion(
-        key = "strat-rank", icon = OutIcons.Trade, title = "Classement · montée dans le classement",
+        key = "strat-rank", icon = OutIcons.Trade, title = "Classement · long et short",
         summary = (if (sc.rankOn) status.ifEmpty { "En marche" }.take(80) else "Arrêtée") +
             (if (sc.rankGateOn && tick >= 0) " · sous barrière " + BarrierGate.names(sc.rankGateMask) else ""),
         switch = sc.rankOn, onSwitch = { set(sc.copy(rankOn = it)) }
     ) {
-            GateSection(sc.rankGateOn, sc.rankGateMask) { on, m -> set(sc.copy(rankGateOn = on, rankGateMask = m)) }
-            Muted("Le classement trie les jetons par variation sur 24 h glissantes : (prix actuel − prix d'ouverture) / prix d'ouverture × 100. On entre quand un jeton grimpe vite vers le haut du classement, on sort quand son rang se dégrade. Il faut que le flux en direct soit actif (service démarré ou écran visible) et que « Trading activé » soit sur oui.")
-            NumField("Entrer si le rang est dans le top (N)", sc.rankTopN.toDouble()) { set(sc.copy(rankTopN = it.toInt().coerceAtLeast(1))) }
-            NumField("… et a gagné au moins (places)", sc.rankGain.toDouble()) { set(sc.copy(rankGain = it.toInt().coerceAtLeast(1))) }
-            NumField("… sur la fenêtre (minutes)", sc.rankWindowMin.toDouble()) { set(sc.copy(rankWindowMin = it.toInt().coerceIn(1, 60))) }
-            NumField("Variation 24 h minimale (%)", sc.rankVarMin) { set(sc.copy(rankVarMin = it)) }
-            NumField("Variation 24 h maximale (%, évite de courir après)", sc.rankVarMax) { set(sc.copy(rankVarMax = it)) }
-            NumField("Sortir si le rang dépasse", sc.rankExitBelow.toDouble()) { set(sc.copy(rankExitBelow = it.toInt().coerceAtLeast(1))) }
-            NumField("Sortir si le rang recule de (places depuis le meilleur)", sc.rankExitDrop.toDouble()) { set(sc.copy(rankExitDrop = it.toInt().coerceAtLeast(1))) }
-            NumField("Durée maximale (minutes)", sc.rankMaxHoldMin.toDouble()) { set(sc.copy(rankMaxHoldMin = it.toInt().coerceAtLeast(1))) }
-            NumField("Take-profit de sécurité (%)", sc.rankTp) { set(sc.copy(rankTp = it)) }
-            NumField("Stop-loss obligatoire (%)", sc.rankSl) { set(sc.copy(rankSl = it)) }
-            if (status.isNotEmpty()) Muted(status)
-            OutlinedButton(
-                onClick = {
-                    busy = true
-                    rows = null
-                    scope.launch {
-                        try {
-                            val r = withContext(Dispatchers.IO) {
-                                RankBacktest.run(ctx, cfg, tc, sc, 300) { msg = it }
-                            }
-                            DebugLog.logRank(cfg, tc, sc, r)
-                            rows = r
-                            msg = "Terminé."
-                        } catch (e: Exception) {
-                            msg = "Échec : ${e.message}"
-                        }
-                        busy = false
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Calcul en cours…" else "Backtest (90 jours, bougies 5 min)") }
-            ExtendedSweepBlock(
-                label = "Balayage étendu du classement (~10 000 combinaisons)",
-                sc = sc, onApply = { set(it) }, title = "Classement",
-                make = { c, p ->
-                    val data = RankDataLoader.load(c, 300, p)
-                    listOf(3, 6, 12).map { w -> RankBuilder(c, data, tc, w) }
+        GateSection(sc.rankGateOn, sc.rankGateMask) { on, m -> set(sc.copy(rankGateOn = on, rankGateMask = m)) }
+        Muted(
+            "Le classement trie les jetons par variation sur 24 h glissantes. Les jetons du haut du classement sont excités et se préparent à la baisse : " +
+                "en LONG on les laisse de côté et on suit ceux qui montent depuis le bas, en ne gardant que les plus actifs à la hausse sur 5 minutes. " +
+                "En SHORT on surveille au contraire les jetons du haut qui commencent à chuter, en ne gardant que les plus actifs à la baisse. " +
+                "Le SHORT n'existe qu'en simulation et sur le Futures Testnet."
+        )
+        Text("LONG · jetons qui montent depuis le bas", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        NumField("Zone excitée exclue : rangs 1 à (N)", sc.rankTopZone.toDouble()) { set(sc.copy(rankTopZone = it.toInt().coerceAtLeast(0))) }
+        NumField("Rang maximal surveillé", sc.rankWatchMax.toDouble()) { set(sc.copy(rankWatchMax = it.toInt().coerceAtLeast(2))) }
+        NumField("A gagné au moins (places)", sc.rankGain.toDouble()) { set(sc.copy(rankGain = it.toInt().coerceAtLeast(1))) }
+        NumField("… sur la fenêtre (minutes)", sc.rankWindowMin.toDouble()) { set(sc.copy(rankWindowMin = it.toInt().coerceIn(1, 60))) }
+        NumField("Hausse minimale sur 5 minutes (%)", sc.rankMoveMin) { set(sc.copy(rankMoveMin = it)) }
+        NumField("Jetons les plus actifs à la hausse retenus à chaque passage", sc.rankActiveN.toDouble()) { set(sc.copy(rankActiveN = it.toInt().coerceIn(1, 50))) }
+        NumField("Variation 24 h minimale (%)", sc.rankVarMin) { set(sc.copy(rankVarMin = it)) }
+        NumField("Variation 24 h maximale (%, évite de courir après)", sc.rankVarMax) { set(sc.copy(rankVarMax = it)) }
+        NumField("Sortir si le rang dépasse", sc.rankExitBelow.toDouble()) { set(sc.copy(rankExitBelow = it.toInt().coerceAtLeast(1))) }
+        NumField("Sortir si le rang recule de (places depuis le meilleur)", sc.rankExitDrop.toDouble()) { set(sc.copy(rankExitDrop = it.toInt().coerceAtLeast(1))) }
+        NumField("Durée maximale (minutes)", sc.rankMaxHoldMin.toDouble()) { set(sc.copy(rankMaxHoldMin = it.toInt().coerceAtLeast(1))) }
+        NumField("Take-profit de sécurité (%)", sc.rankTp) { set(sc.copy(rankTp = it)) }
+        NumField("Stop-loss obligatoire (%)", sc.rankSl) { set(sc.copy(rankSl = it)) }
+        SwitchRow(
+            "SHORT sur les jetons excités du haut",
+            "Simulation ou Futures Testnet seulement. Le journal du 23/11 montrait des shorts perdants : testez d'abord avec le balayage étendu.",
+            sc.rankShortOn
+        ) { set(sc.copy(rankShortOn = it)) }
+        if (sc.rankShortOn) {
+            Text("SHORT · jetons du haut qui chutent", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            NumField("Zone surveillée : rangs 1 à (N)", sc.rankShortZone.toDouble()) { set(sc.copy(rankShortZone = it.toInt().coerceAtLeast(1))) }
+            NumField("Variation 24 h minimale du jeton excité (%)", sc.rankShortVarMin) { set(sc.copy(rankShortVarMin = it)) }
+            NumField("Baisse minimale sur 5 minutes (%)", sc.rankShortMove) { set(sc.copy(rankShortMove = it)) }
+            NumField("Jetons les plus actifs à la baisse retenus à chaque passage", sc.rankShortN.toDouble()) { set(sc.copy(rankShortN = it.toInt().coerceIn(1, 50))) }
+            NumField("Places perdues au minimum (sur la fenêtre)", sc.rankShortLost.toDouble()) { set(sc.copy(rankShortLost = it.toInt().coerceAtLeast(0))) }
+            NumField("Sortir si le rang dépasse (la chute est faite)", sc.rankShortExitBelow.toDouble()) { set(sc.copy(rankShortExitBelow = it.toInt().coerceAtLeast(1))) }
+            NumField("Sortir si le jeton remonte de (places depuis son pire rang)", sc.rankShortExitRebound.toDouble()) { set(sc.copy(rankShortExitRebound = it.toInt().coerceAtLeast(1))) }
+            NumField("Durée maximale (minutes)", sc.rankShortHoldMin.toDouble()) { set(sc.copy(rankShortHoldMin = it.toInt().coerceAtLeast(1))) }
+            NumField("Take-profit (%)", sc.rankShortTp) { set(sc.copy(rankShortTp = it)) }
+            NumField("Stop-loss obligatoire (%)", sc.rankShortSl) { set(sc.copy(rankShortSl = it)) }
+        }
+        if (status.isNotEmpty()) Muted(status)
+        ExtendedSweepBlock(
+            label = "Balayage étendu du classement, long et short (~20 000 combinaisons)",
+            sc = sc, onApply = { set(it) }, title = "Classement",
+            make = { c, p ->
+                val data = RankDataLoader.load(c, 200, p)
+                listOf(3, 6, 12).flatMap { w ->
+                    listOf<GBuilder>(RankBuilder(c, data, tc, w, false), RankBuilder(c, data, tc, w, true))
                 }
-            )
-            if (msg.isNotEmpty()) Muted(msg)
-            val r = rows
-            if (r != null) {
-                for (row in r.take(5)) {
-                    Text("Top ${row.topN} · au moins +${row.gain} places", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    BtLine("Optimisation (60 % anciens)", row.train)
-                    BtLine("Validation (40 % récents)", row.valid)
-                }
-                Muted("Classement reconstitué toutes les 5 minutes à partir de l'historique local : les mouvements plus rapides que 5 minutes ne sont pas visibles. Biais de survie et glissement uniforme.")
             }
+        )
+        Muted("Classement reconstitué toutes les 5 minutes à partir de l'historique local : les mouvements plus rapides que 5 minutes ne sont pas visibles. Biais de survie et glissement uniforme.")
     }
 }
 

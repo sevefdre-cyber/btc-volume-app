@@ -8,6 +8,7 @@ import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 import kotlin.math.min
 
 data class StratConfig(
@@ -24,7 +25,24 @@ data class StratConfig(
     val rankTp: Double = 15.0,
     val rankSl: Double = 3.0,
     val rankGateOn: Boolean = false,     // n'entre que sous une barrière ouverte
-    val rankGateMask: Int = 7            // 1 = 3 min, 2 = 15 min, 4 = 1 h
+    val rankGateMask: Int = 7,           // 1 = 3 min, 2 = 15 min, 4 = 1 h
+    // LONG : on exclut le haut du classement (jetons excités) et on retient les plus actifs à la hausse
+    val rankTopZone: Int = 10,           // rangs 1 à N exclus
+    val rankWatchMax: Int = 60,          // rang maximal surveillé
+    val rankActiveN: Int = 3,            // nombre de jetons les plus actifs retenus à chaque passage
+    val rankMoveMin: Double = 0.3,       // hausse minimale sur 5 minutes (%)
+    // SHORT : on surveille le haut du classement et on retient les plus actifs à la baisse
+    val rankShortOn: Boolean = false,
+    val rankShortZone: Int = 10,         // rangs 1 à N surveillés
+    val rankShortVarMin: Double = 5.0,   // variation 24 h minimale (jeton excité)
+    val rankShortMove: Double = 0.3,     // baisse minimale sur 5 minutes (%)
+    val rankShortN: Int = 3,
+    val rankShortLost: Int = 0,          // places perdues au minimum
+    val rankShortExitBelow: Int = 40,    // sortie quand le rang dépasse (la chute est faite)
+    val rankShortExitRebound: Int = 8,   // sortie quand le jeton remonte de N places depuis son pire rang
+    val rankShortTp: Double = 6.0,
+    val rankShortSl: Double = 3.0,
+    val rankShortHoldMin: Int = 240
 )
 
 object StratPrefs {
@@ -47,7 +65,22 @@ object StratPrefs {
             rankTp = p.d("rankTp", x.rankTp),
             rankSl = p.d("rankSl", x.rankSl),
             rankGateOn = p.getBoolean("rankGateOn", x.rankGateOn),
-            rankGateMask = p.getInt("rankGateMask", x.rankGateMask)
+            rankGateMask = p.getInt("rankGateMask", x.rankGateMask),
+            rankTopZone = p.getInt("rankTopZone", x.rankTopZone),
+            rankWatchMax = p.getInt("rankWatchMax", x.rankWatchMax),
+            rankActiveN = p.getInt("rankActiveN", x.rankActiveN),
+            rankMoveMin = p.d("rankMoveMin", x.rankMoveMin),
+            rankShortOn = p.getBoolean("rankShortOn", x.rankShortOn),
+            rankShortZone = p.getInt("rankShortZone", x.rankShortZone),
+            rankShortVarMin = p.d("rankShortVarMin", x.rankShortVarMin),
+            rankShortMove = p.d("rankShortMove", x.rankShortMove),
+            rankShortN = p.getInt("rankShortN", x.rankShortN),
+            rankShortLost = p.getInt("rankShortLost", x.rankShortLost),
+            rankShortExitBelow = p.getInt("rankShortExitBelow", x.rankShortExitBelow),
+            rankShortExitRebound = p.getInt("rankShortExitRebound", x.rankShortExitRebound),
+            rankShortTp = p.d("rankShortTp", x.rankShortTp),
+            rankShortSl = p.d("rankShortSl", x.rankShortSl),
+            rankShortHoldMin = p.getInt("rankShortHoldMin", x.rankShortHoldMin)
         )
     }
 
@@ -59,6 +92,14 @@ object StratPrefs {
             .putInt("rankExitDrop", s.rankExitDrop).putInt("rankMaxHoldMin", s.rankMaxHoldMin)
             .putString("rankTp", s.rankTp.toString()).putString("rankSl", s.rankSl.toString())
             .putBoolean("rankGateOn", s.rankGateOn).putInt("rankGateMask", s.rankGateMask)
+            .putInt("rankTopZone", s.rankTopZone).putInt("rankWatchMax", s.rankWatchMax).putInt("rankActiveN", s.rankActiveN)
+            .putString("rankMoveMin", s.rankMoveMin.toString())
+            .putBoolean("rankShortOn", s.rankShortOn).putInt("rankShortZone", s.rankShortZone)
+            .putString("rankShortVarMin", s.rankShortVarMin.toString()).putString("rankShortMove", s.rankShortMove.toString())
+            .putInt("rankShortN", s.rankShortN).putInt("rankShortLost", s.rankShortLost)
+            .putInt("rankShortExitBelow", s.rankShortExitBelow).putInt("rankShortExitRebound", s.rankShortExitRebound)
+            .putString("rankShortTp", s.rankShortTp.toString()).putString("rankShortSl", s.rankShortSl.toString())
+            .putInt("rankShortHoldMin", s.rankShortHoldMin)
             .apply()
     }
 }
@@ -204,21 +245,31 @@ object StrategyRunner {
             rankStatus.value = "En attente du flux de prix…"
             return
         }
-        // sorties : le rang se dégrade, ou durée maximale atteinte
+        // sorties : le rang se dégrade (long) ou la chute est faite / le jeton remonte (short), ou durée maximale atteinte
         for (p in Positions.items.value.filter { it.status == "OPEN" && it.strategy == "RANK" && it.mode == tc.env }) {
             val rk = RankEngine.rankOf(p.symbol) ?: 9999
-            val best = min(bestRank[p.id] ?: rk, rk)
-            bestRank[p.id] = best
+            val short = p.side == "SHORT"
+            val ext = if (short) max(bestRank[p.id] ?: rk, rk) else min(bestRank[p.id] ?: rk, rk)   // meilleur rang (long) ou pire rang (short)
+            bestRank[p.id] = ext
             val heldMin = (now - p.openTime) / 60_000L
-            val why = when {
-                rk > sc.rankExitBelow -> "RANG"
-                rk - best >= sc.rankExitDrop -> "RANG"
-                heldMin >= sc.rankMaxHoldMin -> "DUREE"
-                else -> null
+            val why = if (!short) {
+                when {
+                    rk > sc.rankExitBelow -> "RANG"
+                    rk - ext >= sc.rankExitDrop -> "RANG"
+                    heldMin >= sc.rankMaxHoldMin -> "DUREE"
+                    else -> null
+                }
+            } else {
+                when {
+                    rk > sc.rankShortExitBelow -> "RANG"
+                    ext - rk >= sc.rankShortExitRebound -> "RANG"
+                    heldMin >= sc.rankShortHoldMin -> "DUREE"
+                    else -> null
+                }
             }
             if (why != null) {
                 val cr = Trader.closeNow(c, p.id, why)
-                DebugLog.log("STRAT", "RANK sortie ${p.symbol} raison=$why rang=$rk meilleur=$best détention=${heldMin}min → ${cr.message}")
+                DebugLog.log("STRAT", "RANK sortie ${p.side} ${p.symbol} raison=$why rang=$rk extrême=$ext détention=${heldMin}min → ${cr.message}")
                 bestRank.remove(p.id)
             }
         }
@@ -227,28 +278,64 @@ object StrategyRunner {
             rankStatus.value = "Chauffe du classement : $warm / ${sc.rankWindowMin} min d'historique"
             return
         }
-        if (cfg.btcFilter && ScanState.btcBlocked.value) {
-            rankStatus.value = "En pause : état de Bitcoin défavorable"
-            return
-        }
-        if (sc.rankGateOn && !BarrierGate.allows(sc.rankGateMask)) {
-            rankStatus.value = "En attente d'une barrière ouverte : " + BarrierGate.names(sc.rankGateMask)
+        val btcOk = !(cfg.btcFilter && ScanState.btcBlocked.value)
+        val longOk = btcOk && (!sc.rankGateOn || BarrierGate.allowsDir(sc.rankGateMask, 1)) && Conductor.allows(tc, "LONG", "RANK")
+        val shortOk = sc.rankShortOn && (!sc.rankGateOn || BarrierGate.allowsDir(sc.rankGateMask, -1)) && Conductor.allows(tc, "SHORT", "RANK")
+        if (!longOk && !shortOk) {
+            val why = when {
+                !btcOk && !sc.rankShortOn -> "état de Bitcoin défavorable"
+                tc.condOn -> "chef d'orchestre, barrière " + BarrierGate.names(tc.condMask) + " fermée"
+                sc.rankGateOn -> "barrière " + BarrierGate.names(sc.rankGateMask) + " fermée"
+                else -> "aucun sens autorisé"
+            }
+            rankStatus.value = "En pause : $why"
             return
         }
         var msg: String? = null
         val held = heldSymbols(tc.env)
-        for (r in rows.take(sc.rankTopN)) {
-            if (r.symbol in held) continue
-            if (now - (lastEntry[r.symbol] ?: 0L) < cfg.cooldownMin * 60_000L) continue
-            val gain = RankEngine.rankDelta(r.symbol, sc.rankWindowMin) ?: continue
-            if (gain < sc.rankGain) continue
-            if (r.varPct < sc.rankVarMin || r.varPct > sc.rankVarMax) continue
-            lastEntry[r.symbol] = now
-            DebugLog.log("STRAT", "RANK entrée ${r.symbol} rang=${r.rank} gain=$gain/${sc.rankWindowMin}min var24h=${DebugLog.f(r.varPct)}% prix=${r.price}")
-            val res = Trader.buy(c, r.symbol, "RANK", Signal(r.price, 0.0, r.varPct, 0.0, r.varPct), "RANK", sc.rankTp, sc.rankSl)
-            DebugLog.log("STRAT", "RANK résultat ${r.symbol} : ${res.message}")
-            msg = res.message
-            if (res.blocked) break
+        val cd = cfg.cooldownMin * 60_000L
+        if (longOk) {
+            // LONG : on laisse de côté le haut du classement (excité, il se prépare à la baisse) et on suit les jetons qui montent
+            // depuis le bas ; parmi eux on ne garde que les plus actifs à la hausse.
+            val cands = ArrayList<Triple<RankRow, Int, Double>>()
+            for (r in rows) {
+                if (r.rank <= sc.rankTopZone || r.rank > sc.rankWatchMax) continue
+                if (r.symbol in held || now - (lastEntry[r.symbol] ?: 0L) < cd) continue
+                val gain = RankEngine.rankDelta(r.symbol, sc.rankWindowMin) ?: continue
+                if (gain < sc.rankGain) continue
+                if (r.varPct < sc.rankVarMin || r.varPct > sc.rankVarMax) continue
+                if (r.v5.isNaN() || r.v5 < sc.rankMoveMin) continue
+                cands.add(Triple(r, gain, r.v5))
+            }
+            for ((r, gain, mv) in cands.sortedByDescending { it.third }.take(sc.rankActiveN.coerceAtLeast(1))) {
+                lastEntry[r.symbol] = now
+                DebugLog.log("STRAT", "RANK entrée LONG ${r.symbol} rang=${r.rank} gain=$gain/${sc.rankWindowMin}min hausse5min=${DebugLog.f(mv)}% var24h=${DebugLog.f(r.varPct)}% prix=${r.price}")
+                val res = Trader.buy(c, r.symbol, "RANK", Signal(r.price, 0.0, mv, 0.0, r.varPct), "RANK", sc.rankTp, sc.rankSl, "LONG")
+                DebugLog.log("STRAT", "RANK résultat LONG ${r.symbol} : ${res.message}")
+                msg = res.message
+                if (res.blocked) break
+            }
+        }
+        if (shortOk) {
+            // SHORT : on surveille les jetons du haut du classement (excités) qui commencent à chuter ; on ne garde que les plus actifs à la baisse.
+            val cands = ArrayList<Triple<RankRow, Int, Double>>()
+            for (r in rows) {
+                if (r.rank > sc.rankShortZone) break
+                if (r.symbol in held || now - (lastEntry[r.symbol] ?: 0L) < cd) continue
+                val gain = RankEngine.rankDelta(r.symbol, sc.rankWindowMin) ?: continue
+                if (-gain < sc.rankShortLost) continue
+                if (r.varPct < sc.rankShortVarMin) continue
+                if (r.v5.isNaN() || r.v5 > -sc.rankShortMove) continue
+                cands.add(Triple(r, gain, r.v5))
+            }
+            for ((r, gain, mv) in cands.sortedBy { it.third }.take(sc.rankShortN.coerceAtLeast(1))) {
+                lastEntry[r.symbol] = now
+                DebugLog.log("STRAT", "RANK entrée SHORT ${r.symbol} rang=${r.rank} places=$gain/${sc.rankWindowMin}min baisse5min=${DebugLog.f(mv)}% var24h=${DebugLog.f(r.varPct)}% prix=${r.price}")
+                val res = Trader.buy(c, r.symbol, "RANK", Signal(r.price, 0.0, mv, 0.0, r.varPct), "RANK", sc.rankShortTp, sc.rankShortSl, "SHORT")
+                DebugLog.log("STRAT", "RANK résultat SHORT ${r.symbol} : ${res.message}")
+                msg = res.message
+                if (res.blocked) break
+            }
         }
         val openN = Positions.items.value.count { it.status == "OPEN" && it.strategy == "RANK" && it.mode == tc.env }
         rankStatus.value = msg ?: "Actif · ${rows.size} jetons classés · $openN position(s) ouverte(s)"

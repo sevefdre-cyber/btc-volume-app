@@ -329,6 +329,21 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Stratégies", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 Muted("Chaque stratégie a son interrupteur marche / arrêt ; un appui sur son nom ouvre ses réglages. Désactivées par défaut. Elles utilisent les protections communes (stop-loss obligatoire, perte maximale par jour, nombre maximal de positions, arrêt d'urgence) et le mode choisi dans Réglages (simulation, Testnet ou réel). Testez-les d'abord avec le backtest puis en simulation.")
+                val tick = rememberTick()
+                Accordion(
+                    key = "strat-conductor", icon = OutIcons.Block, title = "Chef d'orchestre · flux BTC",
+                    summary = if (tick >= 0) conductorSummary(tc) else "",
+                    switch = tc.condOn, onSwitch = { updateTc(tc.copy(condOn = it)) }
+                ) {
+                    Muted(
+                        "Actif, il ne laisse passer aucune entrée (scan, classement, laboratoire, barrières, achats manuels) tant qu'une barrière BTC choisie " +
+                            "n'est pas ouverte dans le sens de l'entrée : barrière LONG pour acheter, barrière SHORT pour vendre à découvert. " +
+                            "Seul le mode jeton seul reste indépendant de Bitcoin. Les sorties (TP, SL, durée, arrêt d'urgence) ne sont jamais bloquées. " +
+                            "La porte s'ouvre quand la barrière se déclenche et reste ouverte la durée réglée dans sa ligne, ou jusqu'au signal contraire. " +
+                            "Les barrières choisies doivent être activées."
+                    )
+                    BarrierMaskRows(tc.condMask) { updateTc(tc.copy(condMask = it)) }
+                }
                 Accordion(
                     key = "strat-scan", icon = OutIcons.Tune, title = "Stratégie générale · scan de volume",
                     summary = scanSummary(tc),

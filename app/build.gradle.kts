@@ -11,8 +11,8 @@ android {
         applicationId = "com.btcvolume.notifier"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "18.0"
+        versionCode = 20
+        versionName = "19.0"
     }
 
     signingConfigs {

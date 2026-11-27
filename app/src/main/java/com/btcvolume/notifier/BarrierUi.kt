@@ -209,3 +209,18 @@ fun GateSection(on: Boolean, mask: Int, onChange: (Boolean, Int) -> Unit) {
         if (mask == 0) Muted("Aucune barrière choisie : la stratégie n'entrera jamais.")
     }
 }
+
+/** Choix des barrières retenues (3 min, 15 min, 1 h) : sert au chef d'orchestre. */
+@Composable
+fun BarrierMaskRows(mask: Int, onChange: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    for ((bit, id, label) in listOf(Triple(1, "BAR3", "Barrière 3 min"), Triple(2, "BAR15", "Barrière 15 min"), Triple(4, "BAR60", "Barrière 1 h"))) {
+        val active = BarPrefs.load(ctx, id).on
+        SwitchRow(
+            label,
+            if (active) "Porte : " + BarrierGate.describe(id) else "Cette barrière est désactivée : activez-la dans sa ligne, sinon elle ne s'ouvrira jamais.",
+            mask and bit != 0
+        ) { onChange(if (it) mask or bit else mask and bit.inv()) }
+    }
+    if (mask == 0) Muted("Aucune barrière choisie : aucune entrée ne sera permise.")
+}

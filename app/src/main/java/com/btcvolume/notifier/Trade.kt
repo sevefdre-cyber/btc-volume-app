@@ -33,7 +33,9 @@ data class TradeConfig(
     val beAfterTp1: Boolean = true,      // stop au prix d'entrée après TP1
     val scanOn: Boolean = true,          // marche / arrêt du scan de volume (achats des alertes)
     val scanGateOn: Boolean = false,     // le scan n'achète que sous une barrière ouverte
-    val scanGateMask: Int = 7            // barrières retenues : 1 = 3 min, 2 = 15 min, 4 = 1 h
+    val scanGateMask: Int = 7,           // barrières retenues : 1 = 3 min, 2 = 15 min, 4 = 1 h
+    val condOn: Boolean = false,         // chef d'orchestre : aucune entrée hors flux BTC ouvert (sauf mode jeton seul)
+    val condMask: Int = 7                // barrières du chef d'orchestre : 1 = 3 min, 2 = 15 min, 4 = 1 h
 )
 
 private fun SharedPreferences.dbl(key: String, def: Double): Double =
@@ -72,7 +74,9 @@ object TradePrefs {
             beAfterTp1 = p.getBoolean("beAfterTp1", d.beAfterTp1),
             scanOn = p.getBoolean("scanOn", d.scanOn),
             scanGateOn = p.getBoolean("scanGateOn", d.scanGateOn),
-            scanGateMask = p.getInt("scanGateMask", d.scanGateMask)
+            scanGateMask = p.getInt("scanGateMask", d.scanGateMask),
+            condOn = p.getBoolean("condOn", d.condOn),
+            condMask = p.getInt("condMask", d.condMask)
         )
     }
 
@@ -104,6 +108,8 @@ object TradePrefs {
             .putBoolean("scanOn", t.scanOn)
             .putBoolean("scanGateOn", t.scanGateOn)
             .putInt("scanGateMask", t.scanGateMask)
+            .putBoolean("condOn", t.condOn)
+            .putInt("condMask", t.condMask)
             .apply()
     }
 }

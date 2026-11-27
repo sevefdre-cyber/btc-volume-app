@@ -128,6 +128,11 @@ object Trader {
             DebugLog.log("ORDRE", "ACHAT ignoré $base source=$source strat=${strategy.ifEmpty { "-" }} : $dup")
             return TradeResult(false, dup)
         }
+        if (!Conductor.allows(tc, side, strategy)) {
+            val why = Conductor.why(tc, side)
+            DebugLog.log("ORDRE", "ACHAT bloqué $base source=$source strat=${strategy.ifEmpty { "-" }} : $why")
+            return TradeResult(false, why)
+        }
         val block = check(tc)
         if (block != null) {
             DebugLog.log("ORDRE", "ACHAT refusé $base source=$source strat=${strategy.ifEmpty { "-" }} : $block")

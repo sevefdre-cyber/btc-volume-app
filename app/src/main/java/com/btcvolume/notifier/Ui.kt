@@ -263,12 +263,13 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
                         )
                     }
                     Muted(status)
-                    if (btc.isNotEmpty()) Muted(btc)
+                    val tick = rememberTick()
+                    Muted("Stratégies en cours : " + remember(tick, cfg) { activeStrategies(ctx, cfg) })
                     if (running && monitored > 0) {
                         Muted("$monitored cryptos surveillées sur $total paires USDT")
                     }
                     val barStatus by BarrierEngine.status.collectAsState()
-                    BarrierFlowLines(barStatus, rememberTick())
+                    BarrierFlowLines(barStatus, tick)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {

@@ -196,16 +196,19 @@ object BarrierGate {
         state[id] = GState(dir, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
     }
 
-    /** Vrai si au moins une des barrières choisies est ouverte en LONG. */
-    fun allows(mask: Int): Boolean {
+    /** Vrai si au moins une des barrières choisies est ouverte dans le sens [dir] (+1 long, −1 short). */
+    fun allowsDir(mask: Int, dir: Int): Boolean {
         val now = System.currentTimeMillis()
         for (id in GATES) {
             if (mask and bit(id) == 0) continue
             val s = state[id] ?: continue
-            if (s.dir > 0 && now < s.until) return true
+            if (s.dir == dir && now < s.until) return true
         }
         return false
     }
+
+    /** Vrai si au moins une des barrières choisies est ouverte en LONG. */
+    fun allows(mask: Int): Boolean = allowsDir(mask, 1)
 
     fun names(mask: Int): String {
         val out = ArrayList<String>()
@@ -223,6 +226,21 @@ object BarrierGate {
         val end = String.format(Locale.US, "%tH:%<tM", s.until)
         return if (s.dir > 0) "ouverte ($sens) jusqu'à $end" else "signal $sens jusqu'à $end : fermée pour le scan et le classement"
     }
+}
+
+/**
+ * Chef d'orchestre : quand il est actif, aucune entrée ne se fait si une barrière BTC choisie n'est pas ouverte dans le sens de l'entrée
+ * (LONG pour un achat, SHORT pour une vente à découvert). Seul le mode jeton seul (TOK3) reste indépendant de Bitcoin.
+ * Les sorties (TP, SL, durée, arrêt d'urgence) ne sont jamais bloquées.
+ */
+object Conductor {
+    fun allows(tc: TradeConfig, side: String, strategy: String): Boolean {
+        if (!tc.condOn || strategy == "TOK3") return true
+        return BarrierGate.allowsDir(tc.condMask, if (side == "SHORT") -1 else 1)
+    }
+
+    fun why(tc: TradeConfig, side: String): String =
+        "Chef d'orchestre : aucune barrière BTC (${BarrierGate.names(tc.condMask)}) ouverte en $side"
 }
 
 /** Surveille la clôture de chaque bougie et ouvre les positions (par Trader, mêmes protections que les autres stratégies). */

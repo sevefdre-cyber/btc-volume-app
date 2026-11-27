@@ -262,6 +262,10 @@ object Lab {
         DebugLog.log("LAB", "signal promu ${v.id} $side ${r.symbol} score=${DebugLog.f(score, 1)} mode=$mode")
         when (mode) {
             "AUTO" -> Thread {
+                if (!Conductor.allows(TradePrefs.load(c), side, "LAB")) {
+                    DebugLog.log("LAB", "ouverture auto ${r.symbol} $side ignorée : ${Conductor.why(TradePrefs.load(c), side)}")
+                    return@Thread
+                }
                 val res = Trader.buy(c, r.symbol, "LAB", Signal(r.price, 0.0, r.varPct, 0.0, r.varPct), "LAB:${v.hold}", v.tp, v.sl, side)
                 DebugLog.log("LAB", "ouverture auto ${r.symbol} $side → ${res.message}")
             }.start()

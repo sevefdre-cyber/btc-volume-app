@@ -1,5 +1,6 @@
 package com.btcvolume.notifier
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,6 +118,29 @@ fun scanSummary(tc: TradeConfig): String {
     return (if (tc.scanOn) "En marche · $mode" else "Arrêté") + gate
 }
 
+/** Nom lisible des stratégies actuellement en marche, pour la carte « Surveillance active ». */
+fun activeStrategies(c: Context, cfg: Config): String {
+    val tc = TradePrefs.load(c)
+    if (!tc.enabled) return "aucune (interrupteur général de trading désactivé)"
+    val sc = StratPrefs.load(c)
+    val out = ArrayList<String>()
+    if (tc.scanOn) out.add("Scan de volume (" + (if (tc.trigger == "AUTO") "automatique" else if (tc.trigger == "SEMI") "semi-auto" else "manuel") + ")")
+    if (sc.rankOn) out.add(if (sc.rankShortOn) "Classement long + short" else "Classement long")
+    for (id in BarPrefs.IDS) if (BarPrefs.load(c, id).on) out.add(if (id == "TOK3") "Mode jeton 3 min" else "Barrière " + shortName(id))
+    if (cfg.labOn) out.add("Laboratoire")
+    if (cfg.detOn) out.add("Détecteur")
+    return if (out.isEmpty()) "aucune" else out.joinToString(" · ")
+}
+
+fun conductorSummary(tc: TradeConfig): String {
+    if (!tc.condOn) return "Inactif : les stratégies ne dépendent pas du flux BTC"
+    val parts = ArrayList<String>()
+    for ((bit, id, label) in listOf(Triple(1, "BAR3", "3 min"), Triple(2, "BAR15", "15 min"), Triple(4, "BAR60", "1 h"))) {
+        if (tc.condMask and bit != 0) parts.add(label + " : " + BarrierGate.describe(id).substringBefore(" jusqu"))
+    }
+    return "Actif · " + if (parts.isEmpty()) "aucune barrière choisie" else parts.joinToString(" · ")
+}
+
 private fun shortName(id: String): String = when (id) {
     "BAR3" -> "BTC 3 min"
     "BAR15" -> "BTC 15 min"
@@ -128,7 +152,19 @@ private fun shortName(id: String): String = when (id) {
 @Composable
 fun BarrierFlowLines(statuses: Map<String, String>, tick: Int) {
     val ctx = LocalContext.current
+    val tc = TradePrefs.load(ctx)
     val on = BarPrefs.IDS.filter { BarPrefs.load(ctx, it).on }
+    if (tc.condOn) {
+        val chosenOn = on.any { BarrierGate.bit(it) and tc.condMask != 0 }
+        Text(
+            "Chef d'orchestre actif · flux BTC " + BarrierGate.names(tc.condMask),
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary
+        )
+        Muted(
+            if (chosenOn) "Aucune entrée hors de ce flux (sauf mode jeton seul) ; les sorties restent actives."
+            else "Aucune barrière choisie n'est activée : aucune entrée ne se fera. Activez-la dans Trade > Stratégies."
+        )
+    }
     if (on.isEmpty()) {
         Muted("Barrières BTC : aucune activée (Trade > Stratégies).")
         return
