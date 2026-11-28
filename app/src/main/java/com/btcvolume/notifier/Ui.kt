@@ -128,10 +128,8 @@ fun MainScreen() {
                 else -> SettingsTab(cfg, update, tc, updateTc)
             }
             if (tab == 0 && !quickOpen) {
-                ExtendedFloatingActionButton(
+                QuickAccessButton(
                     onClick = { quickOpen = true },
-                    icon = { Icon(OutIcons.Tune, contentDescription = null) },
-                    text = { Text("Accès rapide") },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                 )
             }

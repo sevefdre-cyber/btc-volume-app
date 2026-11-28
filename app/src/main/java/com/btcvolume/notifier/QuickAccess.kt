@@ -119,6 +119,7 @@ fun QuickAccessScreen(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, up
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                MarketToggle(tc, updateTc)
                 Text("Filtre de barrière flux BTC", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                 Muted("Les barrières ne sont pas des stratégies : ce sont des filtres. Elles ne tradent pas, elles ouvrent ou ferment la porte, et les stratégies travaillent sous ce filtre.")
                 ConductorCard(tc, updateTc)

@@ -35,7 +35,8 @@ data class TradeConfig(
     val scanGateOn: Boolean = false,     // le scan n'achète que sous une barrière ouverte
     val scanGateMask: Int = 7,           // barrières retenues : 1 = 3 min, 2 = 15 min, 4 = 1 h
     val condOn: Boolean = false,         // chef d'orchestre : aucune entrée hors flux BTC ouvert (sauf mode jeton seul)
-    val condMask: Int = 7                // barrières du chef d'orchestre : 1 = 3 min, 2 = 15 min, 4 = 1 h
+    val condMask: Int = 7,               // barrières du chef d'orchestre : 1 = 3 min, 2 = 15 min, 4 = 1 h
+    val lastSpotEnv: String = "SIM"       // dernier environnement spot, pour revenir du Futures
 )
 
 private fun SharedPreferences.dbl(key: String, def: Double): Double =
@@ -76,7 +77,8 @@ object TradePrefs {
             scanGateOn = p.getBoolean("scanGateOn", d.scanGateOn),
             scanGateMask = p.getInt("scanGateMask", d.scanGateMask),
             condOn = p.getBoolean("condOn", d.condOn),
-            condMask = p.getInt("condMask", d.condMask)
+            condMask = p.getInt("condMask", d.condMask),
+            lastSpotEnv = p.getString("lastSpotEnv", d.lastSpotEnv) ?: d.lastSpotEnv
         )
     }
 
@@ -110,6 +112,7 @@ object TradePrefs {
             .putInt("scanGateMask", t.scanGateMask)
             .putBoolean("condOn", t.condOn)
             .putInt("condMask", t.condMask)
+            .putString("lastSpotEnv", t.lastSpotEnv)
             .apply()
     }
 }
