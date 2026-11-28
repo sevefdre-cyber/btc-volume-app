@@ -159,6 +159,7 @@ object ExitEngine {
             plan.hit++
             changed = true
             if (k == 0 && plan.be) Positions.upsert(c, p.copy(sl = p.entryPrice))
+            if (plan.hit < plan.n && plan.remQty > p.qty * 1e-6) Notifier.partial(c, p, k + 1, fp, partPnl(p, q, fp))
         }
         if (plan.hit >= plan.n || plan.remQty <= p.qty * 1e-6) {
             TierPlans.remove(c, p.id)

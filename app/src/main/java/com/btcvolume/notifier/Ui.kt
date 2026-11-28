@@ -1,6 +1,7 @@
 package com.btcvolume.notifier
 
 import android.Manifest
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -76,6 +77,7 @@ fun MainScreen() {
         Prefs.save(ctx, it)
     }
     var tab by remember { mutableStateOf(0) }
+    var quickOpen by remember { mutableStateOf(false) }
     var tc by remember { mutableStateOf(TradePrefs.load(ctx)) }
     val updateTc: (TradeConfig) -> Unit = {
         tc = it
@@ -125,6 +127,15 @@ fun MainScreen() {
                 3 -> ListsTab(cfg, update)
                 else -> SettingsTab(cfg, update, tc, updateTc)
             }
+            if (tab == 0 && !quickOpen) {
+                ExtendedFloatingActionButton(
+                    onClick = { quickOpen = true },
+                    icon = { Icon(OutIcons.Tune, contentDescription = null) },
+                    text = { Text("Accès rapide") },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                )
+            }
+            if (quickOpen) QuickAccessScreen(cfg, update, tc, updateTc) { quickOpen = false }
         }
     }
 }

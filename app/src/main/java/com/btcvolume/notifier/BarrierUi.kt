@@ -26,15 +26,38 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun BarrierCards(cfg: Config, tc: TradeConfig) {
-    Accordion(key = "bar-help", icon = OutIcons.Assess, title = "Barrières BTC · principe", summary = "Comment fonctionne une barrière") {
+    Accordion(key = "bar-help", icon = OutIcons.Assess, title = "Filtres de barrière BTC · principe", summary = "Comment un filtre s'ouvre") {
         Muted(
-            "Une barrière s'ouvre quand une bougie fermée de Bitcoin varie d'au moins le seuil dans un sens ET que le MACD (DIF contre DEA) " +
-                "va dans le même sens : si la bougie arrive la première on attend le croisement, si le croisement est déjà fait on attend la bougie. " +
-                "Elle ouvre alors les jetons les plus actifs dans ce sens (simulation d'abord). Un signal contraire ne ferme rien : il est noté dans le journal. " +
-                "Chaque barrière est indépendante des autres. Le balayage 3 min demande l'historique 3 minutes : relancez le téléchargement (Trade > Historique)."
+            "Un filtre de barrière lit les bougies fermées de Bitcoin. Ordre : 1) on attend une bougie d'au moins ±x %. " +
+                "2) Si le croisement du MACD (DIF contre DEA) arrive avant la bougie, on attend une autre bougie de +x % (croisement haussier) " +
+                "ou de −x % (croisement baissier) ; le filtre s'ouvre à la fermeture de cette bougie. " +
+                "Si la bougie vient d'abord, on attend le croisement dans le même sens. " +
+                "Priorité au sens : dès que les conditions du sens inverse sont remplies, le filtre inverse s'ouvre tout de suite, " +
+                "même si la durée d'ouverture du précédent n'est pas écoulée. " +
+                "Un filtre ne ferme jamais une position : les sorties restent TP, SL, rang ou durée. " +
+                "Le balayage 3 min demande l'historique 3 minutes : relancez son téléchargement."
         )
     }
-    for (id in BarPrefs.IDS) BarrierCard(id)
+    for (id in listOf("BAR3", "BAR15", "BAR60")) BarrierCard(id)
+}
+
+/** Chef d'orchestre : applique le filtre de barrière à toutes les entrées (sauf mode jeton seul). */
+@Composable
+fun ConductorCard(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
+    val tick = rememberTick()
+    Accordion(
+        key = "strat-conductor", icon = OutIcons.Block, title = "Chef d'orchestre · filtre sur toutes les entrées",
+        summary = if (tick >= 0) conductorSummary(tc) else "",
+        switch = tc.condOn, onSwitch = { updateTc(tc.copy(condOn = it)) }
+    ) {
+        Muted(
+            "Actif, il ne laisse passer aucune entrée (scan, classement, laboratoire, achats manuels) tant qu'un filtre choisi " +
+                "n'est pas ouvert dans le sens de l'entrée : filtre LONG pour acheter, filtre SHORT pour vendre à découvert. " +
+                "Seul le mode jeton seul reste indépendant de Bitcoin. Les sorties (TP, SL, durée, arrêt d'urgence) ne sont jamais bloquées. " +
+                "Les filtres choisis doivent être activés."
+        )
+        BarrierMaskRows(tc.condMask) { updateTc(tc.copy(condMask = it)) }
+    }
 }
 
 private fun combosLabel(id: String): String = when (id) {
@@ -69,15 +92,15 @@ fun BarrierCard(id: String) {
                 if (token) {
                     "Même règle (bougie puis MACD) sur la bougie de 3 minutes de chaque jeton actif, sans attendre Bitcoin. Les 25 jetons les plus mobiles sont analysés à chaque clôture."
                 } else {
-                    "Flux de Bitcoin en bougies de ${BarPrefs.tf(id)}. Analyse à chaque clôture de bougie ; le flux en direct doit être actif et « Trading activé » sur oui."
+                    "Filtre sur les bougies de ${BarPrefs.tf(id)} de Bitcoin, analysées à chaque clôture. Il n'ouvre aucune position : il ouvre ou ferme la porte aux stratégies (voir le chef d'orchestre et la case « Fonctionner sous la barrière » des stratégies)."
                 }
             )
             NumField("Seuil de la bougie (%)", bc.thr) { set(bc.copy(thr = it.coerceAtLeast(0.05))) }
             if (!token) {
                 NumField("Durée d'ouverture pour le scan et le classement (minutes)", bc.openMin.toDouble()) { set(bc.copy(openMin = it.toInt().coerceIn(1, 1440))) }
                 SwitchRow(
-                    "La barrière ouvre elle-même des positions",
-                    "Désactivé : elle sert seulement de porte au scan de volume et au classement, sans position propre.",
+                    "Test du filtre : ouvrir des positions d'essai",
+                    "Désactivé (normal) : le filtre ne trade pas. Activé, il ouvre quelques positions d'essai sur les jetons les plus actifs, uniquement pour mesurer son effet.",
                     bc.trade
                 ) { set(bc.copy(trade = it)) }
             }
@@ -90,6 +113,7 @@ fun BarrierCard(id: String) {
                 NumField("Bougie d'abord : attendre le croisement (bougies)", bc.waitCross.toDouble()) { set(bc.copy(waitCross = it.toInt().coerceIn(1, 20))) }
                 NumField("Croisement d'abord : attendre la bougie (bougies, 0 = sans limite)", bc.waitCandle.toDouble()) { set(bc.copy(waitCandle = it.toInt().coerceIn(0, 100))) }
             }
+            if (token || bc.trade) {
             NumField(
                 if (token) "Entrées maximales par bougie" else "Jetons ouverts à chaque déclenchement",
                 bc.k.toDouble()
@@ -103,6 +127,7 @@ fun BarrierCard(id: String) {
                 "Bougie baissière et DIF sous le DEA. Possible en simulation et sur le Futures Testnet seulement (refusé au comptant). Le journal du 23/11 montrait des shorts perdants.",
                 bc.shortOn
             ) { set(bc.copy(shortOn = it)) }
+            }
             val st = statuses[id]
             if (!st.isNullOrEmpty()) Muted(st)
             if (!token) Muted("Porte pour le scan et le classement : " + BarrierGate.describe(id))
@@ -128,7 +153,7 @@ fun BarrierCard(id: String) {
                 },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Calcul en cours…" else "Balayage étendu (${combosLabel(id)})") }
+            ) { Text(if (busy) "Calcul en cours…" else (if (token) "Balayage étendu (${combosLabel(id)})" else "Balayage étendu du filtre (${combosLabel(id)})")) }
             if (msg.isNotEmpty()) Muted(msg)
             val r = res
             if (r != null) BarrierResultView(r) { set(it(bc)) }

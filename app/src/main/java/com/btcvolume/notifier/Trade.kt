@@ -194,10 +194,18 @@ object Positions {
         load(c)
         val list = _items.value.toMutableList()
         val i = list.indexOfFirst { it.id == p.id }
+        val wasOpen = i >= 0 && list[i].status == "OPEN"
         if (i >= 0) list[i] = p else list.add(0, p)
         val out = list.take(MAX)
         _items.value = out
         save(c, out)
+        if (wasOpen && p.status == "CLOSED") {
+            try {
+                Notifier.closed(c, p)
+            } catch (e: Exception) {
+                DebugLog.log("ERREUR", "notification de clôture : ${e.message}")
+            }
+        }
     }
 
     @Synchronized

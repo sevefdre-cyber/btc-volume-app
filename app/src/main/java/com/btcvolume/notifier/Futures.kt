@@ -117,10 +117,7 @@ object FuturesTrader {
             val px = prices[p.symbol + "USDT"] ?: continue
             DebugLog.trackPrice(p.id, p.entryPrice, px)
             try {
-                val closed = ExitEngine.check(c, p, px, fillFor(c, p))
-                if (closed != null) {
-                    Notifier.post(c, "${closed.symbol} ${closed.side} clôturé (${closed.closeReason})", "Résultat estimé : ${fmtUsd(closed.pnl)} · Futures Testnet")
-                }
+                ExitEngine.check(c, p, px, fillFor(c, p))
             } catch (e: Exception) {
                 DebugLog.log("ERREUR", "Futures Testnet ${p.symbol} : ${e.message}")
             }

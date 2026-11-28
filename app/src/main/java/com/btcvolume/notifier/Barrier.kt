@@ -25,7 +25,7 @@ data class BarCfg(
     val longOn: Boolean = true,
     val shortOn: Boolean = false,
     val openMin: Int = 30,         // durée pendant laquelle la barrière reste ouverte pour le scan et le classement
-    val trade: Boolean = true      // la barrière ouvre elle-même des positions (sinon elle sert seulement de porte)
+    val trade: Boolean = false     // test : la barrière ouvre elle-même des positions d'essai (sinon elle sert seulement de filtre)
 )
 
 object BarPrefs {
@@ -38,9 +38,9 @@ object BarPrefs {
     }
 
     fun title(id: String): String = when (id) {
-        "BAR3" -> "Barrière BTC · bougies de 3 min"
-        "BAR15" -> "Barrière BTC · bougies de 15 min"
-        "BAR60" -> "Barrière BTC · bougies de 1 h"
+        "BAR3" -> "Filtre de barrière BTC · 3 min"
+        "BAR15" -> "Filtre de barrière BTC · 15 min"
+        "BAR60" -> "Filtre de barrière BTC · 1 h"
         else -> "Mode jeton seul · bougies de 3 min"
     }
 
@@ -152,7 +152,25 @@ object BarrierLogic {
         return out.copyOf(cnt)
     }
 
-    class Verdict(val ret: Double, val dif: Double, val dea: Double, val longFire: Boolean, val shortFire: Boolean)
+    class Verdict(val ret: Double, val dif: Double, val dea: Double, val longFire: Boolean, val shortFire: Boolean, val wait: String)
+
+    /** Ce que le filtre attend maintenant, en clair (affiché dans la ligne du filtre). */
+    fun waiting(ret: DoubleArray, dif: DoubleArray?, dea: DoubleArray?, cfg: BarCfg): String {
+        val n = ret.size
+        val thr = fmtNum(cfg.thr)
+        if (dif == null || dea == null) return "attente d'une bougie d'au moins ±$thr %"
+        val dir = if (dif[n - 1] > dea[n - 1]) 1 else -1
+        // bougie d'abord : une bougie qualifiante récente va à l'inverse de l'état actuel du MACD, on attend le croisement
+        for (k in 0 until minOf(cfg.waitCross, n - 1)) {
+            if (-dir * ret[n - 1 - k] >= cfg.thr) {
+                val sens = if (dir > 0) "baissier" else "haussier"
+                val cross = if (dir > 0) "baissier" else "haussier"
+                return "bougie $sens ≥ $thr % vue il y a $k bougie(s) : attente du croisement $cross du MACD"
+            }
+        }
+        return if (dir > 0) "croisement haussier fait : attente d'une bougie ≥ +$thr %"
+        else "croisement baissier fait : attente d'une bougie ≤ −$thr %"
+    }
 
     /** Applique la règle aux bougies fermées [cs] et dit si elle se déclenche sur la DERNIÈRE bougie. */
     fun decide(cs: List<Candle>, cfg: BarCfg): Verdict {
@@ -169,7 +187,8 @@ object BarrierLogic {
         val fs = fires(ret, dif, dea, cfg.thr, cfg.waitCross, cfg.waitCandle, -1)
         return Verdict(
             ret[n - 1], dif?.get(n - 1) ?: Double.NaN, dea?.get(n - 1) ?: Double.NaN,
-            fl.isNotEmpty() && fl.last() == n - 1, fs.isNotEmpty() && fs.last() == n - 1
+            fl.isNotEmpty() && fl.last() == n - 1, fs.isNotEmpty() && fs.last() == n - 1,
+            waiting(ret, dif, dea, cfg)
         )
     }
 }
@@ -193,7 +212,22 @@ object BarrierGate {
     }
 
     fun update(id: String, dir: Int, minutes: Int) {
-        state[id] = GState(dir, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
+        val now = System.currentTimeMillis()
+        state[id] = GState(dir, now + minutes.coerceAtLeast(1) * 60_000L)
+        // priorité au sens de la barrière la plus récente : toute barrière encore ouverte dans le sens contraire se ferme tout de suite,
+        // sans attendre la fin de sa durée d'ouverture
+        val closed = ArrayList<String>()
+        for (other in GATES) {
+            if (other == id) continue
+            val s = state[other] ?: continue
+            if (s.dir != dir && now < s.until) {
+                state[other] = GState(s.dir, now)
+                closed.add(other)
+            }
+        }
+        if (closed.isNotEmpty()) {
+            DebugLog.log("BARRIERE", "$id ouvre le sens ${if (dir > 0) "LONG" else "SHORT"} : priorité au nouveau sens, ${closed.joinToString()} fermée(s) avant la fin de leur durée")
+        }
     }
 
     /** Vrai si au moins une des barrières choisies est ouverte dans le sens [dir] (+1 long, −1 short). */
@@ -307,7 +341,7 @@ object BarrierEngine {
         val stamp = String.format(Locale.US, "%tH:%<tM", closedOpen + VolumeService.intervalMs(tf))
         val dir = if (v.longFire) 1 else if (v.shortFire) -1 else 0
         if (dir == 0) {
-            setStatus(id, "Bougie BTC de $stamp : ${pct(v.ret)} · $macdTxt · barrière fermée")
+            setStatus(id, "Bougie BTC de $stamp : ${pct(v.ret)} · $macdTxt · filtre fermé · ${v.wait}")
             if (abs(v.ret) >= cfg.thr) {
                 DebugLog.log("BARRIERE", "$id bougie BTC ${pct(v.ret)} ≥ seuil ${cfg.thr}% mais en attente du MACD ($macdTxt)")
             }
@@ -316,10 +350,10 @@ object BarrierEngine {
         val side = if (dir > 0) "LONG" else "SHORT"
         BarrierGate.update(id, dir, cfg.openMin)
         DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side bougie BTC ${pct(v.ret)} DIF=${DebugLog.f(v.dif, 2)} DEA=${DebugLog.f(v.dea, 2)}")
-        setStatus(id, "Barrière ouverte ($side) à $stamp : bougie BTC ${pct(v.ret)}")
+        setStatus(id, "Filtre ouvert ($side) à $stamp : bougie BTC ${pct(v.ret)}")
         notePositions(id, tc, side)
         if (!cfg.trade) {
-            DebugLog.log("BARRIERE", "$id sert de porte seulement : barrière $side ouverte ${cfg.openMin} min pour le scan et le classement, aucune position propre")
+            DebugLog.log("BARRIERE", "$id filtre $side ouvert ${cfg.openMin} min pour les stratégies (aucune position d'essai)")
             return
         }
         val allowed = if (dir > 0) cfg.longOn else cfg.shortOn

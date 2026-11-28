@@ -29,6 +29,66 @@ fun envLabel(env: String): String = when (env) {
 object Notifier {
     private var nextId = 5000
 
+    fun stratLabel(strategy: String, source: String = ""): String = when {
+        strategy == "SCAN" -> "Scan de volume"
+        strategy == "RANK" -> "Classement"
+        strategy.startsWith("LAB") -> "Laboratoire"
+        strategy == "TOK3" -> "Mode jeton 3 min"
+        strategy in BarPrefs.IDS -> "Test du filtre " + strategy.removePrefix("BAR")
+        strategy.isNotEmpty() -> strategy
+        source == "SEMI" -> "Scan de volume (semi-auto)"
+        source == "AUTO" -> "Scan de volume (auto)"
+        source == "MANUAL" -> "Manuel"
+        else -> "Manuel / alerte"
+    }
+
+    private fun reasonLabel(r: String): String = when (r) {
+        "TP" -> "take-profit atteint"
+        "SL" -> "stop-loss touché"
+        "RANG" -> "sortie par le classement"
+        "DUREE" -> "durée maximale atteinte"
+        "MANUEL", "MANUAL" -> "clôture manuelle"
+        "" -> "clôturée"
+        else -> r
+    }
+
+    /** Notification commune à toutes les stratégies et à tous les modes à l'ouverture d'une position. */
+    fun opened(c: Context, p: Position, source: String) {
+        val tc = TradePrefs.load(c)
+        val lines = ArrayList<String>()
+        lines.add("Entrée ${fmtPrice(p.entryPrice)} · ${fmtUsd(p.cost)} · ${envLabel(p.mode)}")
+        val plan = try { TierPlans.peek(p.id) } catch (e: Exception) { null }
+        if (plan != null && plan.n > 1) {
+            lines.add("Paliers " + (0 until plan.n).joinToString(" / ") { "TP${it + 1} ${fmtPrice(plan.tps[it])}" } + " · SL ${fmtPrice(p.sl)}")
+        } else {
+            lines.add("TP ${fmtPrice(p.tp)} · SL ${fmtPrice(p.sl)}")
+        }
+        if (p.sigRatio > 0.0 || p.sigChange != 0.0) {
+            lines.add("Signal : volume ×${DebugLog.f(p.sigRatio, 1)} · bougie ${DebugLog.f(p.sigChange, 2)} % · 24 h ${DebugLog.f(p.sigChg24, 1)} %")
+        }
+        if (tc.condOn) lines.add("Filtre BTC : " + conductorSummary(tc))
+        post(c, "${p.side} ${p.symbol} ouvert · ${stratLabel(p.strategy, source)}", lines.joinToString("\n"))
+    }
+
+    /** Notification commune à la clôture complète d'une position (take-profit, stop, classement, durée, manuelle). */
+    fun closed(c: Context, p: Position) {
+        val pct = if (p.cost > 0.0) p.pnl / p.cost * 100.0 else 0.0
+        val mins = if (p.closeTime > p.openTime) (p.closeTime - p.openTime) / 60_000L else 0L
+        val lines = ArrayList<String>()
+        lines.add("${reasonLabel(p.closeReason)} · ${stratLabel(p.strategy)} · ${envLabel(p.mode)}")
+        lines.add("Entrée ${fmtPrice(p.entryPrice)} → sortie ${fmtPrice(p.exitPrice)} · ${mins} min")
+        if (p.mfePct != 0.0 || p.maePct != 0.0) lines.add("Plus haut ${DebugLog.f(p.mfePct, 2)} % · plus bas ${DebugLog.f(p.maePct, 2)} %")
+        post(c, "${p.side} ${p.symbol} clôturé · ${fmtUsd(p.pnl)} (${DebugLog.f(pct, 2)} %)", lines.joinToString("\n"))
+    }
+
+    /** Notification d'un palier de take-profit atteint (clôture partielle). */
+    fun partial(c: Context, p: Position, tier: Int, price: Double, pnl: Double) {
+        post(
+            c, "${p.side} ${p.symbol} · TP$tier atteint",
+            "Palier vendu à ${fmtPrice(price)} · gain partiel ${fmtUsd(pnl)} · ${stratLabel(p.strategy)} · ${envLabel(p.mode)}"
+        )
+    }
+
     @Synchronized
     fun post(c: Context, title: String, text: String) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -152,7 +212,11 @@ object Trader {
             if (strategy.isNotEmpty()) Positions.upsert(c, p.copy(strategy = strategy))
             ExitEngine.attachPlan(c, Positions.get(c, p.id) ?: p, tc)
             val msg = "Achat $base à ${fmtPrice(p.entryPrice)} · TP ${fmtPrice(p.tp)} · SL ${fmtPrice(p.sl)} (${envLabel(tc.env)})"
-            if (source != "MANUAL") Notifier.post(c, "Achat $base exécuté", msg)
+            try {
+                Notifier.opened(c, Positions.get(c, p.id) ?: p, source)
+            } catch (e: Exception) {
+                DebugLog.log("ERREUR", "notification d'ouverture : ${e.message}")
+            }
             DebugLog.log(
                 "ORDRE",
                 "ACHAT ok $base source=$source strat=${strategy.ifEmpty { "-" }} env=${tc.env} entrée=${p.entryPrice} " +
@@ -163,7 +227,7 @@ object Trader {
         } catch (e: Exception) {
             val m = e.message ?: "erreur inconnue"
             DebugLog.log("ORDRE", "ACHAT échec $base source=$source strat=${strategy.ifEmpty { "-" }} env=${tc.env} : $m")
-            if (source != "MANUAL") Notifier.post(c, "Achat $base échoué", m)
+            if (source != "MANUAL") Notifier.post(c, "$side $base non ouvert · ${Notifier.stratLabel(strategy, source)}", m)
             TradeResult(false, "Achat $base échoué : $m")
         }
     }
@@ -510,12 +574,6 @@ object Trader {
                     closed = syncSim(c, p, pr, if (tier) CostModel.liveSlip(p.symbol) / 100.0 else slip)
                 } else if (syncLive(c, p)) {
                     closed = Positions.get(c, p.id)
-                }
-                if (closed != null && closed.status == "CLOSED") {
-                                        Notifier.post(
-                        c, "${closed.symbol} clôturé (${closed.closeReason})",
-                        "Résultat estimé : ${fmtUsd(closed.pnl)} · ${envLabel(closed.mode)}"
-                    )
                 }
             } catch (e: Exception) {
                 // nouvelle tentative au prochain cycle

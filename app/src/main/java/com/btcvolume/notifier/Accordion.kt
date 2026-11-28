@@ -126,7 +126,7 @@ fun activeStrategies(c: Context, cfg: Config): String {
     val out = ArrayList<String>()
     if (tc.scanOn) out.add("Scan de volume (" + (if (tc.trigger == "AUTO") "automatique" else if (tc.trigger == "SEMI") "semi-auto" else "manuel") + ")")
     if (sc.rankOn) out.add(if (sc.rankShortOn) "Classement long + short" else "Classement long")
-    for (id in BarPrefs.IDS) if (BarPrefs.load(c, id).on) out.add(if (id == "TOK3") "Mode jeton 3 min" else "Barrière " + shortName(id))
+    if (BarPrefs.load(c, "TOK3").on) out.add("Mode jeton 3 min")
     if (cfg.labOn) out.add("Laboratoire")
     if (cfg.detOn) out.add("Détecteur")
     return if (out.isEmpty()) "aucune" else out.joinToString(" · ")
@@ -157,19 +157,19 @@ fun BarrierFlowLines(statuses: Map<String, String>, tick: Int) {
     if (tc.condOn) {
         val chosenOn = on.any { BarrierGate.bit(it) and tc.condMask != 0 }
         Text(
-            "Chef d'orchestre actif · flux BTC " + BarrierGate.names(tc.condMask),
+            "Chef d'orchestre actif · filtre BTC " + BarrierGate.names(tc.condMask),
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary
         )
         Muted(
             if (chosenOn) "Aucune entrée hors de ce flux (sauf mode jeton seul) ; les sorties restent actives."
-            else "Aucune barrière choisie n'est activée : aucune entrée ne se fera. Activez-la dans Trade > Stratégies."
+            else "Aucun filtre choisi n'est activé : aucune entrée ne se fera. Activez-le depuis « Accès rapide »."
         )
     }
     if (on.isEmpty()) {
-        Muted("Barrières BTC : aucune activée (Trade > Stratégies).")
+        Muted("Filtres de barrière BTC : aucun activé (bouton « Accès rapide »).")
         return
     }
-    Text("Flux de barrière actifs", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    Text("Filtres de barrière BTC actifs", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     for (id in on) {
         val gate = if (id == "TOK3") "à l'écoute des bougies de 3 min" else BarrierGate.describe(id)
         val open = gate.startsWith("ouverte")

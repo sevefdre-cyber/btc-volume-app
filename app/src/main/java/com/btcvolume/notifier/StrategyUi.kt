@@ -49,19 +49,6 @@ fun StratHeader(icon: ImageVector, title: String, on: Boolean, onToggle: (Boolea
 
 /** Le classement et les barrières BTC, intégrés au menu « Stratégie & configuration spot ». */
 @Composable
-fun StrategyPack(cfg: Config, update: (Config) -> Unit, tc: TradeConfig) {
-    val ctx = LocalContext.current
-    var sc by remember { mutableStateOf(StratPrefs.load(ctx)) }
-    val set: (StratConfig) -> Unit = {
-        sc = it
-        StratPrefs.save(ctx, it)
-    }
-    RankStrategyCard(sc, set, cfg, tc)
-    BarrierCards(cfg, tc)
-    LabCard(cfg, update)
-}
-
-@Composable
 fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, tc: TradeConfig) {
     val status by StrategyRunner.rankStatus.collectAsState()
     val tick = rememberTick()

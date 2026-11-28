@@ -326,44 +326,12 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Stratégies", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Muted("Chaque stratégie a son interrupteur marche / arrêt ; un appui sur son nom ouvre ses réglages. Désactivées par défaut. Elles utilisent les protections communes (stop-loss obligatoire, perte maximale par jour, nombre maximal de positions, arrêt d'urgence) et le mode choisi dans Réglages (simulation, Testnet ou réel). Testez-les d'abord avec le backtest puis en simulation.")
-                val tick = rememberTick()
-                Accordion(
-                    key = "strat-conductor", icon = OutIcons.Block, title = "Chef d'orchestre · flux BTC",
-                    summary = if (tick >= 0) conductorSummary(tc) else "",
-                    switch = tc.condOn, onSwitch = { updateTc(tc.copy(condOn = it)) }
-                ) {
-                    Muted(
-                        "Actif, il ne laisse passer aucune entrée (scan, classement, laboratoire, barrières, achats manuels) tant qu'une barrière BTC choisie " +
-                            "n'est pas ouverte dans le sens de l'entrée : barrière LONG pour acheter, barrière SHORT pour vendre à découvert. " +
-                            "Seul le mode jeton seul reste indépendant de Bitcoin. Les sorties (TP, SL, durée, arrêt d'urgence) ne sont jamais bloquées. " +
-                            "La porte s'ouvre quand la barrière se déclenche et reste ouverte la durée réglée dans sa ligne, ou jusqu'au signal contraire. " +
-                            "Les barrières choisies doivent être activées."
-                    )
-                    BarrierMaskRows(tc.condMask) { updateTc(tc.copy(condMask = it)) }
-                }
-                Accordion(
-                    key = "strat-scan", icon = OutIcons.Tune, title = "Stratégie générale · scan de volume",
-                    summary = scanSummary(tc),
-                    switch = tc.scanOn, onSwitch = { updateTc(tc.copy(scanOn = it)) }
-                ) {
-                    run {
+            Accordion(
+                key = "trade-options", icon = OutIcons.Tune, title = "Options de trade",
+                summary = "Montant, TP / SL, protections, paliers, levier, coûts · " + envLabel(tc.env)
+            ) {
+                run {
                         Muted("Achat au marché du montant fixé, puis vente automatique par un ordre OCO placé sur Binance : take-profit au-dessus, stop-loss en dessous. Si l'OCO est refusé, la position est revendue aussitôt.")
-                        GateSection(tc.scanGateOn, tc.scanGateMask) { on, m -> updateTc(tc.copy(scanGateOn = on, scanGateMask = m)) }
-                        Text("Déclenchement des ordres")
-                        ChoiceRow(
-                            listOf("MANUAL" to "Manuel", "SEMI" to "Semi-auto", "AUTO" to "Automatique"),
-                            tc.trigger
-                        ) { updateTc(tc.copy(trigger = it)) }
-                        Muted(
-                            when (tc.trigger) {
-                                "SEMI" -> "Chaque alerte affiche un bouton « Acheter » dans la notification. Rien n'est acheté sans votre appui."
-                                "AUTO" -> "L'application achète seule les alertes qui respectent les filtres ci-dessous et les protections."
-                                else -> "Vous achetez vous-même depuis la fiche du jeton, après confirmation."
-                            }
-                        )
                         NumField("Montant par trade (USDT)", tc.amountUsdt) { updateTc(tc.copy(amountUsdt = it)) }
                         NumField("Take-profit (%)", tc.tpPct) { updateTc(tc.copy(tpPct = it)) }
                         NumField("Stop-loss obligatoire (%)", tc.slPct) { updateTc(tc.copy(slPct = it)) }
@@ -371,12 +339,6 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                             updateTc(tc.copy(maxPositions = it.toInt().coerceAtLeast(0)))
                         }
                         NumField("Limite de perte par jour (USDT)", tc.dailyLossLimit) { updateTc(tc.copy(dailyLossLimit = it)) }
-                        NumField("Entrées maximales par scan (achats automatiques)", tc.maxEntriesPerScan.toDouble()) {
-                            updateTc(tc.copy(maxEntriesPerScan = it.toInt().coerceAtLeast(1)))
-                        }
-                        NumField("Durée maximale des achats du scan (minutes, 0 = aucune)", tc.holdMin.toDouble()) {
-                            updateTc(tc.copy(holdMin = it.toInt().coerceAtLeast(0)))
-                        }
                         SwitchRow(
                             "Paliers de take-profit (TP1, TP2, TP3)",
                             "Simulation et Futures Testnet : sortie en 3 temps. Les niveaux se règlent aussi en glissant les lignes sur le graphique d'un jeton.",
@@ -399,33 +361,15 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                                 NumField("Glissement simulé (%)", tc.simSlippagePct) { updateTc(tc.copy(simSlippagePct = it)) }
                             }
                         }
-                        if (tc.trigger == "AUTO") {
-                            NumField("Ratio de volume minimum pour acheter (×)", tc.autoMinRatio) {
-                                updateTc(tc.copy(autoMinRatio = it))
-                            }
-                            SwitchRow(
-                                "Acheter seulement si la bougie monte",
-                                "Ignore les pics de volume accompagnés d'une baisse de prix",
-                                tc.buyOnlyUp
-                            ) { updateTc(tc.copy(buyOnlyUp = it)) }
-                            if (tc.env == "REAL") {
-                                SwitchRow(
-                                    "Autoriser l'automatique en réel",
-                                    "Sans cette case, aucun achat automatique n'est fait en mode réel.",
-                                    tc.realAutoOk
-                                ) { updateTc(tc.copy(realAutoOk = it)) }
-                            }
-                        }
                         Muted("Le stop-loss et la limite de perte journalière sont obligatoires : sans eux, aucun achat n'est envoyé.")
-                    }
                 }
-                StrategyPack(cfg, update, tc)
             }
+        }
+        item {
+            Muted("Les stratégies, le chef d'orchestre et les filtres de barrière BTC se règlent depuis le bouton « Accès rapide » de l'écran Scanner.")
         }
 
         item { Accordion("tools-journal", OutIcons.Assess, "Journal et statistiques", "Résultats des opérations clôturées", wrapCards = true) { JournalCard(closedList, tc) } }
-        item { Accordion("tools-backtest", OutIcons.Science, "Backtest", "Tester les stratégies sur l'historique", wrapCards = true) { BacktestCard(cfg, tc, update, updateTc) } }
-        item { Accordion("tools-history", OutIcons.Storage, "Historique des données", "Données téléchargées sur le téléphone", wrapCards = true) { HistoryCard(cfg, tc, update, updateTc) } }
 
         item { Text("Jetons sélectionnés par les alertes", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
         item {
