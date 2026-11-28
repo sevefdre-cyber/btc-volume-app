@@ -438,14 +438,24 @@ object BarrierSweep {
 
     // ================================================================ mode jeton seul (bougies de 3 min)
 
-    fun runTokens(c: Context, nTok: Int, progress: (String) -> Unit): BResult {
-        val g = BGrid("3m", true)
-        val btc = HistoryStore.read(c, "3m", "BTC")
-            ?: throw IOException("Historique 3 min absent : lancez le téléchargement de l'historique (Trade > Historique).")
+    fun runTokens(c: Context, nTok: Int, tf: String, progress: (String) -> Unit): BResult {
+        val g = BGrid(tf, true)
+        val tfName = when (tf) {
+            "15m" -> "15 min"
+            "1h" -> "1 h"
+            else -> "3 min"
+        }
+        val btc = HistoryStore.read(c, tf, "BTC")
+            ?: throw IOException("Historique $tfName absent : lancez le téléchargement de l'historique (Trade > Historique).")
         val endT = btc.last().time
-        val days = 90
+        val days = if (tf == "3m") 90 else 365
         val startT = endT - days * 86_400_000L
-        val clMs = 3L * 3_600_000L
+        val clMs = when (tf) {
+            "15m" -> 12L * 3_600_000L
+            "1h" -> 24L * 3_600_000L
+            else -> 3L * 3_600_000L
+        }
+        val clH = clMs / 3_600_000L
         val nc = (days * 86_400_000L / clMs).toInt() + 1
         val ne = g.ne
         val s = g.sets.size
@@ -457,7 +467,7 @@ object BarrierSweep {
         var trades = 0
         var used = 0
         for ((ti, sym) in syms.withIndex()) {
-            val se = load(c, "3m", sym) ?: continue
+            val se = load(c, tf, sym) ?: continue
             used++
             val n = se.c.size
             val ret = DoubleArray(n) { if (se.o[it] > 0f) (se.c[it] / se.o[it] - 1.0) * 100.0 else 0.0 }
@@ -493,9 +503,9 @@ object BarrierSweep {
                     }
                 }
             }
-            if (ti % 3 == 0) progress("Mode jeton : ${ti + 1}/${syms.size} cryptos, $trades signaux…")
+            if (ti % 3 == 0) progress("Mode jeton $tfName : ${ti + 1}/${syms.size} cryptos, $trades signaux…")
         }
-        progress("Mode jeton : regroupement par tranches de 3 heures…")
+        progress("Mode jeton $tfName : regroupement par tranches de $clH h…")
         val acc = VAcc(v)
         var clusters = 0
         for (vi in 0 until v) {
@@ -511,11 +521,11 @@ object BarrierSweep {
         val sideOf = { vi: Int -> (vi / ne) % 3 }
         val eOf = { vi: Int -> vi % ne }
         return finish(
-            "Mode jeton seul 3 min", "tranche(s) de 3 h", acc, v, 10, 15,
+            "Mode jeton seul $tfName", "tranche(s) de $clH h", acc, v, 10, 15,
             { vi -> g.label(setOf(vi), sideOf(vi), 0, eOf(vi)) },
             { vi -> g.applier(setOf(vi), sideOf(vi), 0, eOf(vi)) },
             clusters, trades, used,
-            "Les jetons bougent ensemble : les signaux sont regroupés par tranches de 3 heures (un événement = la moyenne d'une tranche) " +
+            "Les jetons bougent ensemble : les signaux sont regroupés par tranches de $clH heures (un événement = la moyenne d'une tranche) " +
                 "pour ne pas gonfler la statistique. $days jours, entrée à l'ouverture de la bougie suivante, frais 0,2 % + 0,1 % sur les stops."
         )
     }

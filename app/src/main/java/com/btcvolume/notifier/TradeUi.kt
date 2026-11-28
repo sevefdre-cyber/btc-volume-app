@@ -1,5 +1,13 @@
 package com.btcvolume.notifier
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -56,12 +64,13 @@ fun EnvBadge(env: String) {
         "TESTNET", "FTEST" -> cs.onPrimaryContainer
         else -> cs.onSecondaryContainer
     }
-    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            color = fg, fontWeight = FontWeight.Bold, fontSize = 12.sp
-        )
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(6.dp).background(fg, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = fg, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.6.sp)
     }
 }
 

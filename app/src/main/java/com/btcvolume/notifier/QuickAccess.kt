@@ -85,7 +85,7 @@ private fun StrategyRow(
         "scan" -> ScanStrategyCard(tc, updateTc)
         "rank" -> RankStrategyCard(sc, setSc, cfg, tc)
         "lab" -> LabCard(cfg, update)
-        else -> BarrierCard("TOK3")
+        else -> BarrierCard(id.uppercase())
     }
 }
 
@@ -108,7 +108,9 @@ fun QuickAccessScreen(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, up
     if (tc.condOn || tc.scanGateOn) under.add("scan") else outside.add("scan")
     if (tc.condOn || sc.rankGateOn) under.add("rank") else outside.add("rank")
     if (tc.condOn) under.add("lab") else outside.add("lab")
-    outside.add("tok")
+    outside.add("tok3")
+    outside.add("tok15")
+    outside.add("tok60")
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,22 +122,22 @@ fun QuickAccessScreen(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, up
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MarketToggle(tc, updateTc)
-                Text("Filtre de barrière flux BTC", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                SectionLabel("Filtre de barrière flux BTC")
                 Muted("Les barrières ne sont pas des stratégies : ce sont des filtres. Elles ne tradent pas, elles ouvrent ou ferment la porte, et les stratégies travaillent sous ce filtre.")
                 ConductorCard(tc, updateTc)
                 BarrierCards(cfg, tc)
 
-                Text("Stratégies actives sous filtre de barrière", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                SectionLabel("Stratégies actives sous filtre de barrière")
                 if (under.isEmpty()) {
                     Muted("Aucune stratégie sous filtre. Activez le chef d'orchestre, ou la case « Fonctionner sous la barrière » d'une stratégie : elle apparaît alors ici.")
                 }
                 for (id in under) StrategyRow(id, cfg, update, tc, updateTc, sc, setSc)
 
-                Text("Stratégies hors filtre de barrière", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                SectionLabel("Stratégies hors filtre de barrière")
                 if (outside.isEmpty()) Muted("Aucune stratégie hors filtre.")
                 for (id in outside) StrategyRow(id, cfg, update, tc, updateTc, sc, setSc)
 
-                Text("Données et backtests", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                SectionLabel("Données et backtests")
                 Accordion("tools-backtest", OutIcons.Science, "Backtest", "Tester les stratégies sur l'historique", wrapCards = true) { BacktestCard(cfg, tc, update, updateTc) }
                 Accordion("tools-history", OutIcons.Storage, "Historique des données", "Données téléchargées sur le téléphone", wrapCards = true) { HistoryCard(cfg, tc, update, updateTc) }
             }

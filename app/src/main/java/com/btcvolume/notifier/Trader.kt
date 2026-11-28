@@ -33,7 +33,7 @@ object Notifier {
         strategy == "SCAN" -> "Scan de volume"
         strategy == "RANK" -> "Classement"
         strategy.startsWith("LAB") -> "Laboratoire"
-        strategy == "TOK3" -> "Mode jeton 3 min"
+        strategy.startsWith("TOK") -> "Mode jeton " + (if (strategy == "TOK15") "15 min" else if (strategy == "TOK60") "1 h" else "3 min")
         strategy in BarPrefs.IDS -> "Test du filtre " + strategy.removePrefix("BAR")
         strategy.isNotEmpty() -> strategy
         source == "SEMI" -> "Scan de volume (semi-auto)"

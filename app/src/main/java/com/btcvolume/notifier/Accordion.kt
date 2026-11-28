@@ -1,5 +1,14 @@
 package com.btcvolume.notifier
 
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,8 +62,8 @@ fun rememberTick(ms: Long = 5000L): Int {
 }
 
 /**
- * Ligne repliable : un appui sur l'en-tête développe ou replie les réglages. L'en-tête garde, toujours visibles,
- * le titre, un résumé d'état et, si [switch] est fourni, l'interrupteur marche / arrêt.
+ * Ligne repliable : un appui sur l'en-tête développe ou replie les réglages avec une animation. L'en-tête garde, toujours visibles,
+ * la pastille d'icône, le titre, un résumé d'état et, si [switch] est fourni, l'interrupteur marche / arrêt.
  */
 @Composable
 fun Accordion(
@@ -69,43 +78,66 @@ fun Accordion(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var open by rememberSaveable(key) { mutableStateOf(startOpen) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    val cs = MaterialTheme.colorScheme
     AppCard {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable { open = !open }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.size(38.dp).background(cs.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    if (summary.isNotEmpty()) Muted(summary)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    if (summary.isNotEmpty()) {
+                        Text(summary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
+                    }
                 }
                 if (switch != null && onSwitch != null) {
                     Switch(checked = switch, onCheckedChange = onSwitch)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                 }
-                Icon(if (open) OutIcons.Less else OutIcons.More, contentDescription = null)
+                Icon(OutIcons.More, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.rotate(turn))
             }
-            if (open) {
-                Column(
-                    Modifier.padding(top = 4.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (wrapCards) {
-                        CompositionLocalProvider(LocalFlatCards provides true) { content() }
-                    } else {
-                        content()
+            AnimatedVisibility(visible = open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(cs.outline.copy(alpha = 0.5f)))
+                    Column(
+                        Modifier.padding(top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (wrapCards) {
+                            CompositionLocalProvider(LocalFlatCards provides true) { content() }
+                        } else {
+                            content()
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Titre de rubrique : petites capitales espacées dans la couleur d'accent. */
+@Composable
+fun SectionLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+    )
 }
 
 fun scanSummary(tc: TradeConfig): String {
@@ -126,7 +158,7 @@ fun activeStrategies(c: Context, cfg: Config): String {
     val out = ArrayList<String>()
     if (tc.scanOn) out.add("Scan de volume (" + (if (tc.trigger == "AUTO") "automatique" else if (tc.trigger == "SEMI") "semi-auto" else "manuel") + ")")
     if (sc.rankOn) out.add(if (sc.rankShortOn) "Classement long + short" else "Classement long")
-    if (BarPrefs.load(c, "TOK3").on) out.add("Mode jeton 3 min")
+    for (id in BarPrefs.IDS) if (BarPrefs.isToken(id) && BarPrefs.load(c, id).on) out.add("Mode jeton " + BarPrefs.tfLabel(id))
     if (cfg.labOn) out.add("Laboratoire")
     if (cfg.detOn) out.add("Détecteur")
     return if (out.isEmpty()) "aucune" else out.joinToString(" · ")
@@ -145,6 +177,8 @@ private fun shortName(id: String): String = when (id) {
     "BAR3" -> "BTC 3 min"
     "BAR15" -> "BTC 15 min"
     "BAR60" -> "BTC 1 h"
+    "TOK15" -> "Jetons 15 min"
+    "TOK60" -> "Jetons 1 h"
     else -> "Jetons 3 min"
 }
 
@@ -171,7 +205,7 @@ fun BarrierFlowLines(statuses: Map<String, String>, tick: Int) {
     }
     Text("Filtres de barrière BTC actifs", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     for (id in on) {
-        val gate = if (id == "TOK3") "à l'écoute des bougies de 3 min" else BarrierGate.describe(id)
+        val gate = if (BarPrefs.isToken(id)) "à l'écoute des bougies de " + BarPrefs.tfLabel(id) else BarrierGate.describe(id)
         val open = gate.startsWith("ouverte")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(if (open) UpColor else MaterialTheme.colorScheme.outline, CircleShape))

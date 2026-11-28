@@ -80,5 +80,7 @@ class BarrierGateTest {
         val tc = TradeConfig(condOn = true, condMask = 7)
         assertTrue(Conductor.allows(tc, "LONG", "TOK3"))
         assertTrue(Conductor.allows(tc, "SHORT", "TOK3"))
+        assertTrue(Conductor.allows(tc, "LONG", "TOK15"))
+        assertTrue(Conductor.allows(tc, "SHORT", "TOK60"))
     }
 }

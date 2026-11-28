@@ -1,5 +1,7 @@
 package com.btcvolume.notifier
 
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.BorderStroke
 import android.Manifest
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -100,7 +102,7 @@ fun MainScreen() {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 tabs.forEachIndexed { i, pair ->
                     NavigationBarItem(
                         selected = tab == i,
@@ -110,7 +112,7 @@ fun MainScreen() {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -148,12 +150,13 @@ fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
     }
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalDark.current) 0.dp else 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (LocalDark.current) 0.75f else 1f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         content = content
     )
 }
@@ -481,7 +484,12 @@ fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (
             FilterChip(
                 selected = selected == o.first,
                 onClick = { onSelect(o.first) },
-                label = { Text(o.second) }
+                label = { Text(o.second) },
+                shape = RoundedCornerShape(10.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                )
             )
         }
     }

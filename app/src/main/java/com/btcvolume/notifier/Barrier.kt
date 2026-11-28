@@ -10,7 +10,7 @@ import kotlin.math.abs
 
 /**
  * Réglages d'une barrière. Identifiants : BAR3, BAR15, BAR60 (flux de Bitcoin en bougies de 3 min, 15 min, 1 h)
- * et TOK3 (même règle appliquée à la bougie de 3 min de chaque jeton, sans attendre Bitcoin).
+ * et TOK3, TOK15, TOK60 (même règle appliquée à la bougie de 3 min, 15 min ou 1 h de chaque jeton, sans attendre Bitcoin).
  */
 data class BarCfg(
     val on: Boolean = false,
@@ -29,18 +29,29 @@ data class BarCfg(
 )
 
 object BarPrefs {
-    val IDS = listOf("BAR3", "BAR15", "BAR60", "TOK3")
+    val IDS = listOf("BAR3", "BAR15", "BAR60", "TOK3", "TOK15", "TOK60")
+
+    fun isToken(id: String): Boolean = id.startsWith("TOK")
 
     fun tf(id: String): String = when (id) {
-        "BAR15" -> "15m"
-        "BAR60" -> "1h"
+        "BAR15", "TOK15" -> "15m"
+        "BAR60", "TOK60" -> "1h"
         else -> "3m"
+    }
+
+    /** Taille de bougie en clair : « 3 min », « 15 min » ou « 1 h ». */
+    fun tfLabel(id: String): String = when (tf(id)) {
+        "15m" -> "15 min"
+        "1h" -> "1 h"
+        else -> "3 min"
     }
 
     fun title(id: String): String = when (id) {
         "BAR3" -> "Filtre de barrière BTC · 3 min"
         "BAR15" -> "Filtre de barrière BTC · 15 min"
         "BAR60" -> "Filtre de barrière BTC · 1 h"
+        "TOK15" -> "Mode jeton seul · bougies de 15 min"
+        "TOK60" -> "Mode jeton seul · bougies de 1 h"
         else -> "Mode jeton seul · bougies de 3 min"
     }
 
@@ -48,6 +59,8 @@ object BarPrefs {
         "BAR15" -> BarCfg(thr = 1.2, tp = 4.0, sl = 2.0, holdMin = 360, openMin = 90)
         "BAR60" -> BarCfg(thr = 2.0, tp = 5.0, sl = 3.0, holdMin = 1440, openMin = 240)
         "TOK3" -> BarCfg(thr = 0.65, tp = 2.0, sl = 1.2, holdMin = 60, k = 2)
+        "TOK15" -> BarCfg(thr = 1.2, tp = 4.0, sl = 2.0, holdMin = 360, k = 2)
+        "TOK60" -> BarCfg(thr = 2.0, tp = 5.0, sl = 3.0, holdMin = 1440, k = 2)
         else -> BarCfg(thr = 0.65, tp = 2.5, sl = 1.5, holdMin = 90)
     }
 
@@ -270,12 +283,12 @@ object BarrierGate {
 
 /**
  * Chef d'orchestre : quand il est actif, aucune entrée ne se fait si une barrière BTC choisie n'est pas ouverte dans le sens de l'entrée
- * (LONG pour un achat, SHORT pour une vente à découvert). Seul le mode jeton seul (TOK3) reste indépendant de Bitcoin.
+ * (LONG pour un achat, SHORT pour une vente à découvert). Seul le mode jeton seul (TOK3, TOK15, TOK60) reste indépendant de Bitcoin.
  * Les sorties (TP, SL, durée, arrêt d'urgence) ne sont jamais bloquées.
  */
 object Conductor {
     fun allows(tc: TradeConfig, side: String, strategy: String): Boolean {
-        if (!tc.condOn || strategy == "TOK3") return true
+        if (!tc.condOn || strategy.startsWith("TOK")) return true
         return BarrierGate.allowsDir(tc.condMask, if (side == "SHORT") -1 else 1)
     }
 
@@ -319,7 +332,7 @@ object BarrierEngine {
             if (running.putIfAbsent(id, true) != null) continue
             Thread {
                 try {
-                    if (id == "TOK3") runTokens(c, id, cfg, tc, closedOpen) else runBtc(c, id, cfg, tc, closedOpen)
+                    if (BarPrefs.isToken(id)) runTokens(c, id, cfg, tc, closedOpen) else runBtc(c, id, cfg, tc, closedOpen)
                 } catch (e: Exception) {
                     setStatus(id, "Erreur : ${e.message}")
                     DebugLog.log("ERREUR", "$id : ${e.message}")
@@ -423,9 +436,13 @@ object BarrierEngine {
     private class TokHit(val base: String, val dir: Int, val ret: Double, val price: Double, val chg24: Double)
 
     private fun runTokens(c: Context, id: String, cfg: BarCfg, tc: TradeConfig, closedOpen: Long) {
-        val vars = RankEngine.varsOver(3)
+        val tf = BarPrefs.tf(id)
+        val barMs = VolumeService.intervalMs(tf)
+        val minutes = (barMs / 60_000L).toInt()
+        val tfName = BarPrefs.tfLabel(id)
+        val vars = RankEngine.varsOver(minutes)
         if (vars.isEmpty()) {
-            setStatus(id, "Chauffe du flux : en attente de 3 minutes d'historique")
+            setStatus(id, "Chauffe du flux : en attente de $tfName d'historique")
             return
         }
         val rows = RankEngine.latest.associateBy { it.symbol }
@@ -439,7 +456,7 @@ object BarrierEngine {
             cands.map { b ->
                 pool.submit(Callable<TokHit?> {
                     try {
-                        val cs = Binance.candles(b + "USDT", "3m", 120).filter { it.time <= closedOpen }
+                        val cs = Binance.candles(b + "USDT", tf, 120).filter { it.time <= closedOpen }
                         if (cs.size < 60 || cs.last().time != closedOpen) {
                             null
                         } else {
@@ -464,7 +481,7 @@ object BarrierEngine {
         var last = ""
         for (h in hits.sortedByDescending { abs(it.ret) }) {
             val side = if (h.dir > 0) "LONG" else "SHORT"
-            DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side ${h.base} bougie 3 min ${pct(h.ret)}")
+            DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side ${h.base} bougie $tfName ${pct(h.ret)}")
             val allowed = if (h.dir > 0) cfg.longOn else cfg.shortOn
             if (!allowed || h.base in heldNow || opened >= cfg.k.coerceAtLeast(1)) continue
             if (now - (lastEntry[h.base] ?: 0L) < cd) continue
@@ -476,7 +493,7 @@ object BarrierEngine {
             opened++
             if (res.blocked) break
         }
-        val stamp = String.format(Locale.US, "%tH:%<tM", closedOpen + 180_000L)
+        val stamp = String.format(Locale.US, "%tH:%<tM", closedOpen + barMs)
         setStatus(id, "Bougie de $stamp : ${cands.size} jeton(s) analysé(s), ${hits.size} déclenchement(s), $opened entrée(s)" + if (last.isNotEmpty()) " · $last" else "")
     }
 }

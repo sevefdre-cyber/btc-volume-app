@@ -85,6 +85,8 @@ object Journal {
                 "BAR15" -> "Barrière BTC 15 min"
                 "BAR60" -> "Barrière BTC 1 h"
                 "TOK3" -> "Mode jeton 3 min"
+                "TOK15" -> "Mode jeton 15 min"
+                "TOK60" -> "Mode jeton 1 h"
                 "SCAN" -> "Scan automatique"
                 else -> if (it.strategy.startsWith("LAB")) "Laboratoire" else "Alertes / manuel"
             }

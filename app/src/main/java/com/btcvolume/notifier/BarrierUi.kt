@@ -62,7 +62,7 @@ fun ConductorCard(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
 
 private fun combosLabel(id: String): String = when (id) {
     "BAR60" -> "~24 000 combinaisons"
-    "TOK3" -> "~3 000 combinaisons"
+    "TOK3", "TOK15", "TOK60" -> "~3 000 combinaisons"
     else -> "~28 000 combinaisons"
 }
 
@@ -79,18 +79,18 @@ fun BarrierCard(id: String) {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var res by remember { mutableStateOf<BResult?>(null) }
-    val token = id == "TOK3"
+    val token = BarPrefs.isToken(id)
     val tick = rememberTick()
     Accordion(
         key = "strat-$id", icon = if (token) OutIcons.Science else OutIcons.Assess, title = BarPrefs.title(id),
         summary = if (!bc.on) "Arrêtée"
-        else if (token) (statuses[id] ?: "À l'écoute des bougies de 3 min").take(90)
+        else if (token) (statuses[id] ?: ("À l'écoute des bougies de " + BarPrefs.tfLabel(id))).take(90)
         else (if (tick >= 0) "Porte : " + BarrierGate.describe(id) else ""),
         switch = bc.on, onSwitch = { set(bc.copy(on = it)) }
     ) {
             Muted(
                 if (token) {
-                    "Même règle (bougie puis MACD) sur la bougie de 3 minutes de chaque jeton actif, sans attendre Bitcoin. Les 25 jetons les plus mobiles sont analysés à chaque clôture."
+                    "Même règle (bougie puis MACD) sur la bougie de ${BarPrefs.tfLabel(id)} de chaque jeton actif, sans attendre Bitcoin. Les 25 jetons les plus mobiles sont analysés à chaque clôture."
                 } else {
                     "Filtre sur les bougies de ${BarPrefs.tf(id)} de Bitcoin, analysées à chaque clôture. Il n'ouvre aucune position : il ouvre ou ferme la porte aux stratégies (voir le chef d'orchestre et la case « Fonctionner sous la barrière » des stratégies)."
                 }
@@ -139,7 +139,7 @@ fun BarrierCard(id: String) {
                     scope.launch {
                         try {
                             val r = withContext(BarrierSweep.dispatcher) {
-                                if (token) BarrierSweep.runTokens(ctx, 60) { msg = it }
+                                if (token) BarrierSweep.runTokens(ctx, 60, BarPrefs.tf(id)) { msg = it }
                                 else BarrierSweep.runBtc(ctx, BarPrefs.tf(id), if (id == "BAR3") 80 else 100) { msg = it }
                             }
                             DebugLog.logBarrier(r)
