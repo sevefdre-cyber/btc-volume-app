@@ -252,7 +252,7 @@ class VolumeService : Service() {
                     scan(cfg, clock)
                     lastKey = key
                 }
-            } catch (e: InterruptedException) {
+            } catch (e: InterruptedException) { DebugLog.warn("VolumeService:255", e);
                 return
             } catch (e: Exception) {
                 ScanState.status.value = "Erreur : ${e.message}"
@@ -265,17 +265,17 @@ class VolumeService : Service() {
                     lastSync = nowMs
                     Trader.syncAll(this)
                 }
-            } catch (e: Exception) {
+            } catch (e: Exception) { DebugLog.warn("VolumeService:268", e);
                 // la synchronisation des positions réessaiera au prochain cycle
             }
             try {
                 StrategyRunner.manage(this)
-            } catch (e: Exception) {
+            } catch (e: Exception) { DebugLog.warn("VolumeService:273", e);
                 // les stratégies réessaieront au prochain cycle
             }
             try {
                 Thread.sleep(pause)
-            } catch (e: InterruptedException) {
+            } catch (e: InterruptedException) { DebugLog.warn("VolumeService:278", e);
                 return
             }
         }

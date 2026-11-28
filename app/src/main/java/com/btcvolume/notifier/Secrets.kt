@@ -51,7 +51,7 @@ object Secrets {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(ct), Charsets.UTF_8)
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Secrets:54", e);
             null
         }
     }

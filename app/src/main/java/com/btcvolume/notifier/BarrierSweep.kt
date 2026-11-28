@@ -95,7 +95,7 @@ private class BGrid(val tf: String, token: Boolean) {
     }
 }
 
-private class Series(val t: LongArray, val o: FloatArray, val h: FloatArray, val l: FloatArray, val c: FloatArray)
+internal class Series(val t: LongArray, val o: FloatArray, val h: FloatArray, val l: FloatArray, val c: FloatArray)
 
 private class St(val n: Int, val w: Int, val s: Double, val q: Double, val sw: Double, val sl: Double) {
     val avg: Double get() = if (n == 0) 0.0 else s / n
@@ -177,7 +177,7 @@ object BarrierSweep {
     }
 
     /** Résultat net (en %) d'une position ouverte à l'ouverture de la bougie [start] : stop avant take-profit dans une même bougie. */
-    private fun simExit(s: Series, start: Int, dir: Int, tp: Double, sl: Double, hold: Int): Double {
+    internal fun simExit(s: Series, start: Int, dir: Int, tp: Double, sl: Double, hold: Int): Double {
         val n = s.c.size
         if (start >= n) return Double.NaN
         val entry = s.o[start].toDouble()

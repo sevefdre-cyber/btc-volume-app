@@ -68,7 +68,7 @@ object Binance {
                     val o = JSONObject(text)
                     c = o.optInt("code", code)
                     msg = o.optString("msg", msg)
-                } catch (e: Exception) {
+                } catch (e: Exception) { DebugLog.warn("Binance:71", e);
                     // corps non JSON
                 }
                 throw ApiException(c, "$msg (code $c)")
@@ -183,7 +183,7 @@ object Binance {
         val bid = o.getString("bidPrice").toDouble()
         val ask = o.getString("askPrice").toDouble()
         if (bid > 0.0 && ask > 0.0) Pair(bid, ask) else null
-    } catch (e: Exception) {
+    } catch (e: Exception) { DebugLog.warn("Binance:186", e);
         null
     }
 

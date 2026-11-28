@@ -116,29 +116,6 @@ object Ind {
     }
 
     /** RSI de Wilder. Les premières valeurs (avant la période) valent NaN. */
-    fun rsi(x: DoubleArray, p: Int = 14): DoubleArray {
-        val out = DoubleArray(x.size) { Double.NaN }
-        if (x.size <= p) return out
-        var g = 0.0
-        var l = 0.0
-        for (i in 1..p) {
-            val d = x[i] - x[i - 1]
-            if (d > 0) g += d else l -= d
-        }
-        var ag = g / p
-        var al = l / p
-        out[p] = if (al == 0.0) 100.0 else 100.0 - 100.0 / (1.0 + ag / al)
-        for (i in p + 1 until x.size) {
-            val d = x[i] - x[i - 1]
-            val gg = if (d > 0) d else 0.0
-            val ll = if (d < 0) -d else 0.0
-            ag = (ag * (p - 1) + gg) / p
-            al = (al * (p - 1) + ll) / p
-            out[i] = if (al == 0.0) 100.0 else 100.0 - 100.0 / (1.0 + ag / al)
-        }
-        return out
-    }
-
     /** Lignes du MACD : DIF = EMA rapide − EMA lente, DEA = EMA du DIF. */
     fun macdLines(x: DoubleArray, f: Int, sl: Int, sg: Int): Array<DoubleArray> {
         val ef = ema(x, f)
@@ -148,13 +125,6 @@ object Ind {
     }
 
     /** Histogramme MACD = ligne MACD − ligne de signal (12, 26, 9 par défaut). */
-    fun macdHist(x: DoubleArray, f: Int = 12, s: Int = 26, sg: Int = 9): DoubleArray {
-        val ef = ema(x, f)
-        val es = ema(x, s)
-        val macd = DoubleArray(x.size) { ef[it] - es[it] }
-        val sig = ema(macd, sg)
-        return DoubleArray(x.size) { macd[it] - sig[it] }
-    }
 }
 
 /** Exécute la stratégie de classement (les barrières BTC sont dans BarrierEngine). Les ordres passent par Trader (mêmes protections, mêmes modes). */

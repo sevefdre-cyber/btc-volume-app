@@ -235,7 +235,7 @@ object Backtester {
                 shock[b] = if (avgR > 0) r / avgR else 0.0
             }
             BtcGrid(idx, chg, trend, shock)
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Journal:238", e);
             null
         }
     }
@@ -381,7 +381,7 @@ object Backtester {
                     try {
                         val cs = Binance.candlesPaged(b + "USDT", interval, pages)
                         if (cs.size > WINDOW + 5) Series(cs, features(cs, ms, btc), if (tier) CostModel.forSeries(cs, ms) else -1.0) else null
-                    } catch (e: Exception) {
+                    } catch (e: Exception) { DebugLog.warn("Journal:384", e);
                         null
                     }
                 })

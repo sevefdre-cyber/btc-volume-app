@@ -109,7 +109,7 @@ object LiveFeed {
                 d.optString("l").toDoubleOrNull() ?: c,
                 d.optString("q").toDoubleOrNull() ?: 0.0
             )
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Live:112", e);
             // message illisible : ignoré
         }
     }
@@ -137,7 +137,7 @@ object LiveFeed {
                                     Thread.sleep(300)   // limite de Binance : 5 messages par seconde
                                 }
                                 setStatus("En direct · ${uni.size} jetons")
-                            } catch (e: Exception) {
+                            } catch (e: Exception) { DebugLog.warn("Live:140", e);
                                 // connexion fermée pendant l'abonnement
                             }
                         }.start()
@@ -162,7 +162,7 @@ object LiveFeed {
                     if (System.currentTimeMillis() - lastMsg > 20_000L) break   // flux muet : reconnexion
                 }
                 s.cancel()
-            } catch (e: InterruptedException) {
+            } catch (e: InterruptedException) { DebugLog.warn("Live:165", e);
                 return
             } catch (e: Exception) {
                 setStatus("Erreur du flux : ${e.message}")
@@ -170,7 +170,7 @@ object LiveFeed {
             if (!running) return
             try {
                 Thread.sleep(backoff)
-            } catch (e: InterruptedException) {
+            } catch (e: InterruptedException) { DebugLog.warn("Live:173", e);
                 return
             }
             backoff = min(backoff * 2, 30_000L)
@@ -190,9 +190,9 @@ object LiveFeed {
                 Detector.tick(c)
                 ScoreEngine.tick(c)
                 Lab.tick(c)
-            } catch (e: InterruptedException) {
+            } catch (e: InterruptedException) { DebugLog.warn("Live:193", e);
                 return
-            } catch (e: Exception) {
+            } catch (e: Exception) { DebugLog.warn("Live:195", e);
                 // le cycle suivant réessaiera
             }
         }

@@ -74,7 +74,7 @@ object FuturesTrader {
         val lev = tc.leverage.coerceIn(1, 10)
         try {
             Binance.signed("FTEST", "POST", "/fapi/v1/marginType", linkedMapOf("symbol" to pair, "marginType" to "ISOLATED"), k.first, k.second)
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Futures:77", e);
             // déjà en marge isolée
         }
         Binance.signed("FTEST", "POST", "/fapi/v1/leverage", linkedMapOf("symbol" to pair, "leverage" to lev.toString()), k.first, k.second)

@@ -181,7 +181,7 @@ object Positions {
                 )
             }
             _items.value = list
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Trade:184", e);
             // données illisibles
         }
     }

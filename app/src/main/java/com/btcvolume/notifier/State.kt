@@ -66,7 +66,7 @@ object History {
                 )
             }
             _items.value = list
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("State:69", e);
             // historique illisible : on repart de zéro
         }
     }

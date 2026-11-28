@@ -237,7 +237,6 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
     val rows by ScanState.rows.collectAsState()
     val monitored by ScanState.monitored.collectAsState()
     val total by ScanState.totalPairs.collectAsState()
-    val btc by ScanState.btc.collectAsState()
     var view by remember { mutableStateOf("SCAN") }
     val liveMap by LiveState.ticks.collectAsState()
     val scores by ScoreEngine.scores.collectAsState()

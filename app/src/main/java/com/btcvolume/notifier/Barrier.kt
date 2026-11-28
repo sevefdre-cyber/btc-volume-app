@@ -204,6 +204,13 @@ object BarrierGate {
     private val state = ConcurrentHashMap<String, GState>()
     private val GATES = listOf("BAR3", "BAR15", "BAR60")
 
+    /** Horloge remplaçable pour les tests. */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    internal fun reset() {
+        state.clear()
+    }
+
     fun bit(id: String): Int = when (id) {
         "BAR3" -> 1
         "BAR15" -> 2
@@ -211,8 +218,9 @@ object BarrierGate {
         else -> 0
     }
 
-    fun update(id: String, dir: Int, minutes: Int) {
-        val now = System.currentTimeMillis()
+    /** Ouvre la porte [id] dans le sens [dir] et renvoie les autres portes fermées aussitôt parce qu'elles étaient ouvertes dans le sens contraire. */
+    fun update(id: String, dir: Int, minutes: Int): List<String> {
+        val now = clock()
         state[id] = GState(dir, now + minutes.coerceAtLeast(1) * 60_000L)
         // priorité au sens de la barrière la plus récente : toute barrière encore ouverte dans le sens contraire se ferme tout de suite,
         // sans attendre la fin de sa durée d'ouverture
@@ -225,14 +233,12 @@ object BarrierGate {
                 closed.add(other)
             }
         }
-        if (closed.isNotEmpty()) {
-            DebugLog.log("BARRIERE", "$id ouvre le sens ${if (dir > 0) "LONG" else "SHORT"} : priorité au nouveau sens, ${closed.joinToString()} fermée(s) avant la fin de leur durée")
-        }
+        return closed
     }
 
     /** Vrai si au moins une des barrières choisies est ouverte dans le sens [dir] (+1 long, −1 short). */
     fun allowsDir(mask: Int, dir: Int): Boolean {
-        val now = System.currentTimeMillis()
+        val now = clock()
         for (id in GATES) {
             if (mask and bit(id) == 0) continue
             val s = state[id] ?: continue
@@ -254,7 +260,7 @@ object BarrierGate {
 
     fun describe(id: String): String {
         val s = state[id] ?: return "fermée"
-        val now = System.currentTimeMillis()
+        val now = clock()
         if (now >= s.until) return "fermée"
         val sens = if (s.dir > 0) "LONG" else "SHORT"
         val end = String.format(Locale.US, "%tH:%<tM", s.until)
@@ -348,7 +354,10 @@ object BarrierEngine {
             return
         }
         val side = if (dir > 0) "LONG" else "SHORT"
-        BarrierGate.update(id, dir, cfg.openMin)
+        val closedOthers = BarrierGate.update(id, dir, cfg.openMin)
+        if (closedOthers.isNotEmpty()) {
+            DebugLog.log("BARRIERE", "$id ouvre le sens $side : priorité au nouveau sens, ${closedOthers.joinToString()} fermée(s) avant la fin de leur durée")
+        }
         DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side bougie BTC ${pct(v.ret)} DIF=${DebugLog.f(v.dif, 2)} DEA=${DebugLog.f(v.dea, 2)}")
         setStatus(id, "Filtre ouvert ($side) à $stamp : bougie BTC ${pct(v.ret)}")
         notePositions(id, tc, side)
@@ -439,7 +448,7 @@ object BarrierEngine {
                             val dir = if (v.longFire) 1 else if (v.shortFire) -1 else 0
                             if (dir == 0 || r == null) null else TokHit(b, dir, v.ret, r.price, r.varPct)
                         }
-                    } catch (e: Exception) {
+                    } catch (e: Exception) { DebugLog.warn("Barrier:442", e);
                         null
                     }
                 })

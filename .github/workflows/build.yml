@@ -19,6 +19,7 @@ jobs:
         with:
           gradle-version: 8.7
 
+      # 1. L'APK d'abord : un test défaillant ne doit jamais empêcher de récupérer l'application.
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
@@ -26,3 +27,48 @@ jobs:
         with:
           name: btc-volume-notifier-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # 2. Tests unitaires (logique pure : filtre de barrière, portes, chef d'orchestre, sorties simulées).
+      #    Non bloquants pour l'instant ; passer continue-on-error à false pour les rendre obligatoires.
+      - name: Tests unitaires
+        id: tests
+        continue-on-error: true
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Résumé des tests
+        if: always()
+        run: |
+          python3 - << 'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          bad = []
+          for p in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              r = ET.parse(p).getroot()
+              t += int(r.get("tests", 0)); f += int(r.get("failures", 0)); e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
+              for c in r.findall("testcase"):
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      bad.append(c.get("classname") + "." + c.get("name"))
+          if t == 0:
+              msg = "Tests : aucun résultat (les tests n'ont pas compilé ou n'ont pas démarré : voir le log de l'étape précédente)"
+          else:
+              msg = f"Tests : {t} exécutés, {f} échecs, {e} erreurs, {s} ignorés"
+          print(msg)
+          for b in bad:
+              print("::error::ÉCHEC " + b)
+          if t == 0:
+              print("::warning::" + msg)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## " + msg + "\n")
+              for b in bad:
+                  out.write("- ÉCHEC : " + b + "\n")
+          PY
+
+      - name: Rapports de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-de-tests
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore

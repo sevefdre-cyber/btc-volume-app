@@ -53,7 +53,7 @@ object ScoreEngine {
         Thread {
             try {
                 fetchFlows(list)
-            } catch (e: Exception) {
+            } catch (e: Exception) { DebugLog.warn("Score:56", e);
                 // le prochain cycle réessaiera
             } finally {
                 busy.set(false)
@@ -81,7 +81,7 @@ object ScoreEngine {
                             taker += k.getString(9).toDouble()
                         }
                         if (vol > 0.0) Pair(b, (2.0 * taker - vol) / vol) else null
-                    } catch (e: Exception) {
+                    } catch (e: Exception) { DebugLog.warn("Score:84", e);
                         null
                     }
                 })

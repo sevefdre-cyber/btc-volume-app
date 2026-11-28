@@ -113,7 +113,7 @@ object Lab {
                 for (k in o.keys()) m[k] = o.getString(k)
                 promo.value = m
             }
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Lab:116", e);
             // fichier illisible : on repart de zéro
         }
         recompute()
@@ -135,7 +135,7 @@ object Lab {
         }
         try {
             file(c).delete()
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Lab:138", e);
             // ignoré
         }
         recompute()
@@ -144,7 +144,7 @@ object Lab {
     fun csvText(c: Context): String? = try {
         val f = file(c)
         if (f.exists() && f.length() < 8L * 1024 * 1024) f.readText() else null
-    } catch (e: Exception) {
+    } catch (e: Exception) { DebugLog.warn("Lab:147", e);
         null
     }
 
@@ -206,7 +206,7 @@ object Lab {
                         val f = file(c)
                         if (!f.exists()) f.appendText("v;symbole;cote;t0;t1;entree;sortie;pct;plus_haut;plus_bas;raison;score;rang\n")
                         f.appendText("${t.v};${t.symbol};${t.side};${t.t0};${t.t1};${t.entry};${t.exit};${DebugLog.f(t.pct, 4)};${DebugLog.f(t.mfe, 3)};${DebugLog.f(t.mae, 3)};${t.reason};${DebugLog.f(t.score, 1)};${t.rank}\n")
-                    } catch (e: Exception) {
+                    } catch (e: Exception) { DebugLog.warn("Lab:209", e);
                         // ignoré
                     }
                 }

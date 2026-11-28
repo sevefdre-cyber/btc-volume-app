@@ -575,7 +575,7 @@ object Trader {
                 } else if (syncLive(c, p)) {
                     closed = Positions.get(c, p.id)
                 }
-            } catch (e: Exception) {
+            } catch (e: Exception) { DebugLog.warn("Trader:578", e);
                 // nouvelle tentative au prochain cycle
             }
         }

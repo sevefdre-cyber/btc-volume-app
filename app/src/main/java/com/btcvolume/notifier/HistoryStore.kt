@@ -70,7 +70,7 @@ object HistoryStore {
                 }
                 HistArrays(t, o, h, l, cl)
             }
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("HistoryStore:73", e);
             null
         }
     }
@@ -93,7 +93,7 @@ object HistoryStore {
                 }
                 out
             }
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("HistoryStore:96", e);
             null
         }
     }

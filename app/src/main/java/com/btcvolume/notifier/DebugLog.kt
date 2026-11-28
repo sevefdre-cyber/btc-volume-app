@@ -82,6 +82,16 @@ object DebugLog {
         }
     }
 
+    private val warnAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Trace une erreur qui était jusqu'ici avalée en silence ; une seule ligne par minute et par endroit pour ne pas noyer le journal. */
+    fun warn(key: String, e: Throwable) {
+        val now = System.currentTimeMillis()
+        if (now - (warnAt[key] ?: 0L) < 60_000L) return
+        warnAt[key] = now
+        log("ERREUR", (key + " : " + e.javaClass.simpleName + " " + (e.message ?: "")).trim())
+    }
+
     fun log(cat: String, msg: String) {
         if (!on) return
         append("events-" + dayStamp() + ".log", nowStamp() + " | " + cat + " | " + msg)
@@ -272,14 +282,6 @@ object DebugLog {
             lines.add("${comboLabel(cb)} | ${ag(acc.range(0, OfflineBacktest.B))} | $per")
         }
         btWrite(title, lines)
-    }
-
-    fun logRank(cfg: Config, tc: TradeConfig, sc: StratConfig, rows: List<RankBtRow>) {
-        val lines = ArrayList<String>()
-        lines.add(ctxLine(cfg, tc))
-        lines.add("classement: fenêtre=${sc.rankWindowMin}min var24h=${sc.rankVarMin}-${sc.rankVarMax} sortie rang>${sc.rankExitBelow} ou recul>=${sc.rankExitDrop} durée<=${sc.rankMaxHoldMin}min TP=${sc.rankTp}% SL=${sc.rankSl}%")
-        for (r in rows) lines.add("top=${r.topN} gain>=${r.gain} | optim: ${bt(r.train)} | valid: ${bt(r.valid)}")
-        btWrite("backtest classement (90 jours, 5 min)", lines)
     }
 
     fun logEvents(cfg: Config, tc: TradeConfig, r: EvResult) {

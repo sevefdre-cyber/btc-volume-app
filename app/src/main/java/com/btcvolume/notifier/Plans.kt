@@ -44,7 +44,7 @@ object TierPlans {
                     j.getInt("hit"), j.getDouble("rem"), j.getDouble("real"), j.getBoolean("be")
                 )
             }
-        } catch (e: Exception) {
+        } catch (e: Exception) { DebugLog.warn("Plans:47", e);
             // plans illisibles : ignorés
         }
     }

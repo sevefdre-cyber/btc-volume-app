@@ -35,18 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-@Composable
-fun StratHeader(icon: ImageVector, title: String, on: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        IconTitle(icon, title, MaterialTheme.colorScheme.primary)
-        Switch(checked = on, onCheckedChange = onToggle)
-    }
-}
-
 /** Le classement et les barrières BTC, intégrés au menu « Stratégie & configuration spot ». */
 @Composable
 fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, tc: TradeConfig) {
