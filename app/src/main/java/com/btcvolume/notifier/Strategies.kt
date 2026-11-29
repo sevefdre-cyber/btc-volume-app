@@ -250,7 +250,7 @@ object StrategyRunner {
         }
         val btcOk = !(cfg.btcFilter && ScanState.btcBlocked.value)
         val longOk = btcOk && (!sc.rankGateOn || BarrierGate.allowsDir(sc.rankGateMask, 1)) && Conductor.allows(tc, "LONG", "RANK")
-        val shortOk = sc.rankShortOn && (!sc.rankGateOn || BarrierGate.allowsDir(sc.rankGateMask, -1)) && Conductor.allows(tc, "SHORT", "RANK")
+        val shortOk = sc.rankShortOn && tc.env == "FTEST" && (!sc.rankGateOn || BarrierGate.allowsDir(sc.rankGateMask, -1)) && Conductor.allows(tc, "SHORT", "RANK")
         if (!longOk && !shortOk) {
             val why = when {
                 !btcOk && !sc.rankShortOn -> "état de Bitcoin défavorable"

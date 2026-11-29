@@ -162,7 +162,7 @@ fun MarketToggle(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
         val keysMissing = futures && Secrets.pair(ctx, "FTEST") == null
         Text(
             if (futures) "Futures Testnet · positions LONG et SHORT · levier ${tc.leverage}× · marge isolée"
-            else "Spot · " + envLabel(tc.env),
+            else "Spot · " + envLabel(tc.env) + " · pas de SHORT en spot",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (keysMissing) {

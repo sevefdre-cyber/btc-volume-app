@@ -42,3 +42,41 @@ fun SideTag(side: String) {
         )
     }
 }
+
+/** Nom court de la stratégie qui a ouvert une position (badge de la carte de position). */
+fun strategyShortName(strategy: String): String = when {
+    strategy == "SCAN" -> "Scan"
+    strategy == "RANK" -> "Classement"
+    strategy.startsWith("LAB") -> "Labo"
+    strategy == "TOK3" -> "Jeton 3m"
+    strategy == "TOK15" -> "Jeton 15m"
+    strategy == "TOK60" -> "Jeton 1h"
+    strategy in listOf("BAR3", "BAR15", "BAR60") -> "Test filtre"
+    strategy == "RSI" || strategy == "WALL" -> "Ancienne"
+    strategy.isEmpty() -> "Manuel"
+    else -> strategy
+}
+
+/** Emoji de clôture selon le motif : objectif, stop, classement, durée, main. */
+fun closeEmoji(reason: String): String = when (reason) {
+    "TP" -> "🎯"
+    "SL" -> "🛑"
+    "RANG" -> "📊"
+    "DUREE" -> "⏱️"
+    "MANUEL", "MANUAL" -> "✋"
+    else -> "🏁"
+}
+
+/** Badge qui dit quelle stratégie a exécuté l'ordre, une couleur par stratégie. */
+@Composable
+fun StrategyBadge(strategy: String) {
+    val color = when {
+        strategy == "SCAN" -> MaterialTheme.colorScheme.primary
+        strategy == "RANK" -> Color(0xFF3B82F6)
+        strategy.startsWith("LAB") -> Color(0xFF8B5CF6)
+        strategy.startsWith("TOK") -> Color(0xFF14B8A6)
+        strategy.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> Color(0xFF64748B)
+    }
+    Pill(strategyShortName(strategy), color)
+}

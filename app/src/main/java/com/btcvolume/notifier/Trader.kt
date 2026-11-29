@@ -188,6 +188,11 @@ object Trader {
             DebugLog.log("ORDRE", "ACHAT ignoré $base source=$source strat=${strategy.ifEmpty { "-" }} : $dup")
             return TradeResult(false, dup)
         }
+        if (side == "SHORT" && tc.env != "FTEST") {
+            val why = "SHORT refusé : les positions SHORT n'existent qu'en mode Futures (bascule SPOT / FUTURES)"
+            DebugLog.log("ORDRE", "ACHAT bloqué $base source=$source strat=${strategy.ifEmpty { "-" }} : $why")
+            return TradeResult(false, why)
+        }
         if (!Conductor.allows(tc, side, strategy)) {
             val why = Conductor.why(tc, side)
             DebugLog.log("ORDRE", "ACHAT bloqué $base source=$source strat=${strategy.ifEmpty { "-" }} : $why")

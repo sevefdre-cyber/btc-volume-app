@@ -1,5 +1,8 @@
 package com.btcvolume.notifier
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -80,37 +83,42 @@ fun EnvBadge(env: String) {
 @Composable
 fun PositionCard(p: Position, price: Double?, onClose: (() -> Unit)?) {
     val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+    val open = p.status == "OPEN"
     AppCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { TokenLink(p.symbol, 16.sp, "/USDT") }
+                // état : 🟢 ouverte, ou l'emoji du motif de clôture (🎯 take-profit, 🛑 stop, 📊 classement, ⏱️ durée, ✋ manuelle)
+                Text(
+                    if (open) "🟢" else closeEmoji(p.closeReason),
+                    fontSize = 20.sp,
+                    modifier = Modifier.semantics { contentDescription = if (open) "Position ouverte" else "Clôturée : ${p.closeReason}" }
+                )
+            }
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TokenLink(p.symbol, 16.sp, "/USDT")
-                    Text(" · ${envLabel(p.mode)} ", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    SideTag(p.side)
-                }
-                Text(
-                    if (p.status == "OPEN") "OUVERTE" else "CLÔTURÉE · ${p.closeReason}",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.primary
-                )
+                SideTag(p.side)
+                Pill(envLabel(p.mode), MaterialTheme.colorScheme.onSurfaceVariant)
+                StrategyBadge(p.strategy)
             }
             Muted("Entrée ${fmtPrice(p.entryPrice)} · Qté ${fmtQty(p.qty)} · Coût ${fmtNum(Math.round(p.cost * 100) / 100.0)} USDT")
             Muted("TP ${fmtPrice(p.tp)} · SL ${fmtPrice(p.sl)}")
-            if (p.status == "OPEN") {
+            if (open) {
                 if (price != null) {
                     val latent = ExitEngine.latent(p, price)
                     Text("Latent ${fmtUsd(latent)}", color = pnlColor(latent), fontWeight = FontWeight.SemiBold)
                 }
                 if (onClose != null) {
                     Text(
-                        "Clôturer au marché",
+                        "❌ Clôturer",
                         color = DownColor, fontWeight = FontWeight.Bold,
                         modifier = Modifier
+                            .background(DownColor.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                             .clickable { onClose() }
-                            .padding(vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             } else {

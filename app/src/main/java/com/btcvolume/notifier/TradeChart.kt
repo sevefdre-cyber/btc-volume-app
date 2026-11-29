@@ -1,5 +1,6 @@
 package com.btcvolume.notifier
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -233,7 +234,8 @@ fun ChartPlanSection(
     if (editable) Muted("Glissez les lignes TP et SL du graphique avec le doigt pour ajuster le plan.")
 
     if (open == null) {
-        ChoiceRow(listOf("LONG" to "LONG", "SHORT" to "SHORT"), side) { side = it }
+        LaunchedEffect(tc.env) { if (tc.env != "FTEST") side = "LONG" }
+        ChoiceRow(if (tc.env == "FTEST") listOf("LONG" to "LONG", "SHORT" to "SHORT") else listOf("LONG" to "LONG"), side) { side = it }
         if (!tiersOk) Muted("Au comptant, un seul take-profit (TP1) et un stop-loss sont envoyés à Binance. Les paliers TP2 et TP3 fonctionnent en simulation et sur le Futures Testnet.")
         Button(onClick = { confirm = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Ouvrir $side avec ce plan")

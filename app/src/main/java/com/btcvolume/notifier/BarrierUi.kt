@@ -124,7 +124,7 @@ fun BarrierCard(id: String) {
             SwitchRow("Sens LONG", "Bougie haussière et DIF au-dessus du DEA.", bc.longOn) { set(bc.copy(longOn = it)) }
             SwitchRow(
                 "Sens SHORT",
-                "Bougie baissière et DIF sous le DEA. Possible en simulation et sur le Futures Testnet seulement (refusé au comptant). Le journal du 23/11 montrait des shorts perdants.",
+                "Bougie baissière et DIF sous le DEA. Possible en mode Futures seulement : en spot (simulation, testnet, réel) aucun short n'est exécuté. Le journal du 23/11 montrait des shorts perdants.",
                 bc.shortOn
             ) { set(bc.copy(shortOn = it)) }
             }

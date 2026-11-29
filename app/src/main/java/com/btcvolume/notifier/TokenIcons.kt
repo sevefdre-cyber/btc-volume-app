@@ -76,6 +76,41 @@ object TokenIcons {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = s })
     }
 
+    private var lastGecko = 0L
+
+    /** Télécharge une image ; renvoie null pour une réponse « absent » et lève une exception pour une panne réseau. */
+    private fun fetch(url: String): ByteArray? {
+        client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+            if (resp.code == 429) throw java.io.IOException("limite de débit (429)")
+            if (!resp.isSuccessful) return null
+            val bytes = resp.body?.bytes() ?: return null
+            return if (bytes.size > 200) bytes else null
+        }
+    }
+
+    /** Dernier recours : recherche par symbole sur CoinGecko (au plus un appel toutes les 2,5 s), qui connaît la plupart des jetons. */
+    private fun geckoImage(key: String): ByteArray? {
+        synchronized(this) {
+            val wait = lastGecko + 2_500L - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
+            lastGecko = System.currentTimeMillis()
+        }
+        val body = client.newCall(Request.Builder().url("https://api.coingecko.com/api/v3/search?query=$key").build()).execute().use { resp ->
+            if (resp.code == 429) throw java.io.IOException("limite de débit (429)")
+            if (!resp.isSuccessful) return null
+            resp.body?.string() ?: return null
+        }
+        val coins = org.json.JSONObject(body).optJSONArray("coins") ?: return null
+        for (i in 0 until coins.length()) {
+            val o = coins.getJSONObject(i)
+            if (o.optString("symbol").equals(key, ignoreCase = true)) {
+                val img = o.optString("large").ifEmpty { o.optString("thumb") }
+                if (img.startsWith("https://")) return fetch(img)
+            }
+        }
+        return null
+    }
+
     suspend fun load(c: Context, symbol: String): Bitmap? = withContext(dispatcher) {
         mem.get(symbol)?.let { return@withContext it }
         val key = symbol.lowercase()
@@ -90,32 +125,42 @@ object TokenIcons {
             }
             png.delete()
         }
-        val none = File(dir, "$key.none")
+        val none = File(dir, "$key.miss2")   // v25 : nouveau nom pour retenter les jetons marqués absents avant l'ajout des nouvelles sources
         if (none.exists() && System.currentTimeMillis() - none.lastModified() < NONE_TTL) return@withContext null
         var networkError = false
-        val urls = listOf(
-            "https://assets.coincap.io/assets/icons/$key@2x.png",
-            "https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/$key.png"
-        )
-        for (url in urls) {
-            try {
-                client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val bytes = resp.body?.bytes()
-                        if (bytes != null && bytes.size > 200) {
-                            val b = decode(bytes)
-                            if (b != null) {
-                                png.writeBytes(bytes)
-                                mem.put(symbol, b)
-                                return@withContext b
-                            }
-                        }
-                    }
+        // « 1000SHIB » : on essaie aussi « shib »
+        val keys = if (key.startsWith("1000") && key.length > 4) listOf(key, key.removePrefix("1000")) else listOf(key)
+        fun accept(bytes: ByteArray?): Bitmap? {
+            if (bytes == null) return null
+            val b = decode(bytes) ?: return null
+            png.writeBytes(bytes)
+            mem.put(symbol, b)
+            return b
+        }
+        for (k in keys) {
+            val urls = listOf(
+                "https://bin.bnbstatic.com/static/assets/logos/${k.uppercase()}.png",
+                "https://assets.coincap.io/assets/icons/$k@2x.png",
+                "https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/$k.png",
+                "https://cdn.jsdelivr.net/gh/atomiclabs/cryptocurrency-icons@master/128/color/$k.png",
+                "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/$k.png"
+            )
+            for (url in urls) {
+                try {
+                    val b = accept(fetch(url))
+                    if (b != null) return@withContext b
+                } catch (e: Exception) {
+                    networkError = true
+                    DebugLog.warn("TokenIcons", e)
                 }
-            } catch (e: Exception) {
-                networkError = true
-                DebugLog.warn("TokenIcons", e)
             }
+        }
+        try {
+            val b = accept(geckoImage(keys.last()))
+            if (b != null) return@withContext b
+        } catch (e: Exception) {
+            networkError = true
+            DebugLog.warn("TokenIcons.gecko", e)
         }
         if (!networkError) none.writeText("x")
         null

@@ -51,7 +51,7 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
             "Le classement trie les jetons par variation sur 24 h glissantes. Les jetons du haut du classement sont excités et se préparent à la baisse : " +
                 "en LONG on les laisse de côté et on suit ceux qui montent depuis le bas, en ne gardant que les plus actifs à la hausse sur 5 minutes. " +
                 "En SHORT on surveille au contraire les jetons du haut qui commencent à chuter, en ne gardant que les plus actifs à la baisse. " +
-                "Le SHORT n'existe qu'en simulation et sur le Futures Testnet."
+                "Le SHORT n'existe qu'en mode Futures : en spot (simulation, testnet, réel) aucune stratégie ne vend à découvert."
         )
         Text("LONG · jetons qui montent depuis le bas", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         NumField("Zone excitée exclue : rangs 1 à (N)", sc.rankTopZone.toDouble()) { set(sc.copy(rankTopZone = it.toInt().coerceAtLeast(0))) }
@@ -69,7 +69,7 @@ fun RankStrategyCard(sc: StratConfig, set: (StratConfig) -> Unit, cfg: Config, t
         NumField("Stop-loss obligatoire (%)", sc.rankSl) { set(sc.copy(rankSl = it)) }
         SwitchRow(
             "SHORT sur les jetons excités du haut",
-            "Simulation ou Futures Testnet seulement. Le journal du 23/11 montrait des shorts perdants : testez d'abord avec le balayage étendu.",
+            "Mode Futures seulement (bascule SPOT / FUTURES). Le journal du 23/11 montrait des shorts perdants : testez d'abord avec le balayage étendu.",
             sc.rankShortOn
         ) { set(sc.copy(rankShortOn = it)) }
         if (sc.rankShortOn) {

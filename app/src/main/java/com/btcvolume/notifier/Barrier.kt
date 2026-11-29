@@ -378,9 +378,9 @@ object BarrierEngine {
             DebugLog.log("BARRIERE", "$id filtre $side ouvert ${cfg.openMin} min pour les stratégies (aucune position d'essai)")
             return
         }
-        val allowed = if (dir > 0) cfg.longOn else cfg.shortOn
+        val allowed = if (dir > 0) cfg.longOn else (cfg.shortOn && tc.env == "FTEST")
         if (!allowed) {
-            DebugLog.log("BARRIERE", "$id sens $side désactivé : signal noté, aucune position ouverte")
+            DebugLog.log("BARRIERE", "$id sens $side désactivé ou hors mode Futures : signal noté, aucune position ouverte")
             return
         }
         val minutes = (VolumeService.intervalMs(tf) / 60_000L).toInt()
@@ -482,7 +482,7 @@ object BarrierEngine {
         for (h in hits.sortedByDescending { abs(it.ret) }) {
             val side = if (h.dir > 0) "LONG" else "SHORT"
             DebugLog.log("BARRIERE", "$id DÉCLENCHEMENT $side ${h.base} bougie $tfName ${pct(h.ret)}")
-            val allowed = if (h.dir > 0) cfg.longOn else cfg.shortOn
+            val allowed = if (h.dir > 0) cfg.longOn else (cfg.shortOn && tc.env == "FTEST")
             if (!allowed || h.base in heldNow || opened >= cfg.k.coerceAtLeast(1)) continue
             if (now - (lastEntry[h.base] ?: 0L) < cd) continue
             lastEntry[h.base] = now
