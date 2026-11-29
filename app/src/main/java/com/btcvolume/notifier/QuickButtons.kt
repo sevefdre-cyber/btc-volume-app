@@ -173,3 +173,22 @@ fun MarketToggle(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
         if (futures) Text("Le Futures réel n'est pas disponible dans cette version.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Petit bouton de l'écran Trade : ouvre la page de bulles des positions ouvertes. */
+@Composable
+fun BubblesButton(count: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(cs.primary.copy(alpha = 0.14f))
+            .border(1.dp, cs.primary.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(OutIcons.Bubbles, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Positions · $count", color = cs.primary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    }
+}

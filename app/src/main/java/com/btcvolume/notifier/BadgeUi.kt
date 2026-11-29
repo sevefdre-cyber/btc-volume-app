@@ -57,16 +57,6 @@ fun strategyShortName(strategy: String): String = when {
     else -> strategy
 }
 
-/** Emoji de clôture selon le motif : objectif, stop, classement, durée, main. */
-fun closeEmoji(reason: String): String = when (reason) {
-    "TP" -> "🎯"
-    "SL" -> "🛑"
-    "RANG" -> "📊"
-    "DUREE" -> "⏱️"
-    "MANUEL", "MANUAL" -> "✋"
-    else -> "🏁"
-}
-
 /** Badge qui dit quelle stratégie a exécuté l'ordre, une couleur par stratégie. */
 @Composable
 fun StrategyBadge(strategy: String) {

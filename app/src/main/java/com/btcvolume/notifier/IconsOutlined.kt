@@ -1,5 +1,14 @@
 package com.btcvolume.notifier
 
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.BubbleChart
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowDropUp
@@ -45,4 +54,13 @@ object OutIcons {
     val Down: ImageVector = Icons.Outlined.ArrowDropDown
     val Quick: ImageVector = Icons.Outlined.FlashOn        // accès rapide : un éclair, distinct des réglages
     val Chart: ImageVector = Icons.Outlined.ShowChart      // passage au graphique
+    val StOpen: ImageVector = Icons.Outlined.PlayCircleOutline   // position ouverte
+    val StTp: ImageVector = Icons.Outlined.GpsFixed              // take-profit : l'objectif est touché
+    val StSl: ImageVector = Icons.Outlined.Cancel                // stop-loss
+    val StRank: ImageVector = Icons.Outlined.BarChart            // sortie par le classement
+    val StTime: ImageVector = Icons.Outlined.Timer               // durée maximale
+    val StHand: ImageVector = Icons.Outlined.PanTool             // clôture manuelle
+    val StFlag: ImageVector = Icons.Outlined.Flag                // autre motif
+    val Close: ImageVector = Icons.Outlined.Close
+    val Bubbles: ImageVector = Icons.Outlined.BubbleChart
 }

@@ -84,16 +84,14 @@ fun EnvBadge(env: String) {
 fun PositionCard(p: Position, price: Double?, onClose: (() -> Unit)?) {
     val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
     val open = p.status == "OPEN"
+    var info by remember { mutableStateOf(false) }
+    if (info) PositionInfoDialog(p, price) { info = false }
     AppCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { TokenLink(p.symbol, 16.sp, "/USDT") }
-                // état : 🟢 ouverte, ou l'emoji du motif de clôture (🎯 take-profit, 🛑 stop, 📊 classement, ⏱️ durée, ✋ manuelle)
-                Text(
-                    if (open) "🟢" else closeEmoji(p.closeReason),
-                    fontSize = 20.sp,
-                    modifier = Modifier.semantics { contentDescription = if (open) "Position ouverte" else "Clôturée : ${p.closeReason}" }
-                )
+                // état en icône moderne ; un appui ouvre l'explication de la position
+                StatusIcon(statusKind(open, p.closeReason), 34.dp) { info = true }
             }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -111,15 +109,20 @@ fun PositionCard(p: Position, price: Double?, onClose: (() -> Unit)?) {
                     val latent = ExitEngine.latent(p, price)
                     Text("Latent ${fmtUsd(latent)}", color = pnlColor(latent), fontWeight = FontWeight.SemiBold)
                 }
+                PositionProgressBar(p, price)
                 if (onClose != null) {
-                    Text(
-                        "❌ Clôturer",
-                        color = DownColor, fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(DownColor.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DownColor.copy(alpha = 0.12f))
                             .clickable { onClose() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(OutIcons.Close, contentDescription = null, tint = DownColor, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clôturer", color = DownColor, fontWeight = FontWeight.Bold)
+                    }
                 }
             } else {
                 Text(
@@ -159,6 +162,8 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
     var msg by remember { mutableStateOf("") }
     var confirmPanic by remember { mutableStateOf(false) }
     var toClose by remember { mutableStateOf<Position?>(null) }
+    var showBubbles by remember { mutableStateOf(false) }
+    var fromBubbles by remember { mutableStateOf(false) }
     var openText by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -220,6 +225,10 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
             symbol = sel, tc = tc, prices = prices, positions = positions,
             onBack = {
                 selected = null
+                if (fromBubbles) {
+                    fromBubbles = false
+                    showBubbles = true
+                }
                 ChartNav.back()
             }, onClose = { toClose = it }
         )
@@ -228,6 +237,18 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
 
     val mine = positions.filter { it.mode == tc.env }
     val openList = mine.filter { it.status == "OPEN" }
+    if (showBubbles) {
+        BubblesScreen(
+            open = openList, prices = prices,
+            onOpen = { sym ->
+                fromBubbles = true
+                showBubbles = false
+                selected = sym
+            },
+            onClose = { showBubbles = false }
+        )
+        return
+    }
     val closedList = mine.filter { it.status == "CLOSED" }
     val total = closedList.sumOf { it.pnl }
     val today = Trader.dailyPnl(positions, tc.env)
@@ -251,7 +272,10 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Title("Trade")
-                    EnvBadge(tc.env)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BubblesButton(openList.size) { showBubbles = true }
+                        EnvBadge(tc.env)
+                    }
                 }
                 MarketToggle(tc, updateTc)
             }
