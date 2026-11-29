@@ -1,5 +1,20 @@
 package com.btcvolume.notifier
 
+import kotlin.math.sqrt
+import kotlin.math.sin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -322,35 +337,200 @@ fun BubblesScreen(open: List<Position>, prices: Map<String, Double>, onOpen: (St
             }
         }
         if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Muted("Aucune position ouverte.") }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Muted("Aucune position ouverte.") }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)
-            ) {
-                itemsIndexed(items, key = { _, b -> b.p.id }) { i, b ->
-                    val color = bubbleColor(b.x, b.entryX, up, down)
-                    val d = (62 + 58 * b.x).dp
-                    Box(
-                        Modifier.fillMaxWidth().height(132.dp).offset(y = if (i % 3 == 1) 16.dp else 0.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            Modifier
-                                .size(d)
-                                .clip(CircleShape)
-                                .background(color.copy(alpha = 0.22f))
-                                .border(2.dp, color, CircleShape)
-                                .clickable { onOpen(b.p.symbol) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            TokenIcon(b.p.symbol, (d.value * 0.30f).dp)
-                            Text(b.p.symbol, fontWeight = FontWeight.Bold, fontSize = (d.value * 0.14f).sp, maxLines = 1)
-                            Text(fmtPct(b.pct), fontSize = (d.value * 0.115f).sp, color = color, fontWeight = FontWeight.SemiBold)
-                            if (b.p.side == "SHORT") Text("SHORT", fontSize = 8.sp, color = cs.onSurfaceVariant)
+            Box(Modifier.weight(1f).fillMaxWidth()) { WaterBubbles(items, up, down, onOpen) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- bulles « dans l'eau »
+
+/** Plan de grille : nombre de colonnes et taille de cellule qui laissent le plus de place à [n] bulles dans une zone w × h. */
+class GridPlan(val cols: Int, val rows: Int, val cell: Float)
+
+fun gridPlan(n: Int, w: Float, h: Float, maxCell: Float): GridPlan {
+    var bestC = 1
+    var best = 0f
+    for (c in 1..maxOf(1, n)) {
+        val rows = (n + c - 1) / c
+        val cell = minOf(w / c, h / maxOf(1, rows))
+        if (cell > best) {
+            best = cell
+            bestC = c
+        }
+    }
+    return GridPlan(bestC, (n + bestC - 1) / bestC, minOf(best, maxCell))
+}
+
+/** Poids de l'effet du doigt sur une bulle : 1 sous le doigt, 0 au-delà du rayon. */
+fun fingerWeight(dist: Float, radius: Float): Float {
+    if (dist >= radius) return 0f
+    val k = 1f - dist / radius
+    return k * k
+}
+
+/**
+ * Petite physique de l'eau : chaque bulle est rappelée vers sa place par un ressort peu amorti (elle oscille quelques fois),
+ * flotte doucement en continu, est poussée par le doigt qui glisse et s'écarte de ses voisines.
+ */
+private class Water(val n: Int) {
+    val ox = FloatArray(n)
+    val oy = FloatArray(n)
+    val vx = FloatArray(n)
+    val vy = FloatArray(n)
+    val hx = FloatArray(n)      // centre de la place d'origine, en pixels
+    val hy = FloatArray(n)
+    val rr = FloatArray(n)      // diamètre, en pixels
+    val tx = List(n) { mutableFloatStateOf(0f) }
+    val ty = List(n) { mutableFloatStateOf(0f) }
+    val rot = List(n) { mutableFloatStateOf(0f) }
+    var cell = 100f
+
+    fun poke(fx: Float, fy: Float, fvx: Float, fvy: Float, radius: Float, push: Float) {
+        for (i in 0 until n) {
+            val dx = hx[i] + ox[i] - fx
+            val dy = hy[i] + oy[i] - fy
+            val dist = sqrt(dx * dx + dy * dy)
+            val w = fingerWeight(dist, radius)
+            if (w <= 0f) continue
+            val nx = if (dist > 1f) dx / dist else 0f
+            val ny = if (dist > 1f) dy / dist else 0f
+            vx[i] = (vx[i] + fvx * w * 0.30f + nx * push * w).coerceIn(-2500f, 2500f)
+            vy[i] = (vy[i] + fvy * w * 0.30f + ny * push * w).coerceIn(-2500f, 2500f)
+        }
+    }
+
+    fun step(dt: Float, t: Float) {
+        val k = 26f
+        val c = 4.2f
+        val amp = cell * 0.035f
+        for (i in 0 until n) {
+            val ph = i * 1.7f
+            val bx = amp * sin(t * 0.8f + ph)
+            val by = amp * 1.2f * sin(t * 1.0f + ph * 1.3f)
+            vx[i] += (-k * (ox[i] - bx) - c * vx[i]) * dt
+            vy[i] += (-k * (oy[i] - by) - c * vy[i]) * dt
+            ox[i] += vx[i] * dt
+            oy[i] += vy[i] * dt
+        }
+        for (i in 0 until n) {
+            for (j in i + 1 until n) {
+                val dx = hx[i] + ox[i] - (hx[j] + ox[j])
+                val dy = hy[i] + oy[i] - (hy[j] + oy[j])
+                val dist = sqrt(dx * dx + dy * dy)
+                val minD = (rr[i] + rr[j]) * 0.5f * 0.97f
+                if (dist < minD && dist > 0.01f) {
+                    val push = (minD - dist) * 0.5f
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    ox[i] += nx * push
+                    oy[i] += ny * push
+                    ox[j] -= nx * push
+                    oy[j] -= ny * push
+                }
+            }
+        }
+        for (i in 0 until n) {
+            tx[i].floatValue = ox[i]
+            ty[i].floatValue = oy[i]
+            rot[i].floatValue = (vx[i] * 0.02f).coerceIn(-10f, 10f)
+        }
+    }
+}
+
+@Composable
+private fun WaterBubbles(items: List<Bubble>, up: Color, down: Color, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val wPx = with(density) { maxWidth.toPx() }
+        val hPx = with(density) { maxHeight.toPx() }
+        val n = items.size
+        val plan = gridPlan(n, wPx, hPx, with(density) { 220.dp.toPx() })
+        val water = remember(n) { Water(n) }
+        water.cell = plan.cell
+        val x0 = (wPx - plan.cols * plan.cell) / 2f
+        val y0 = (hPx - plan.rows * plan.cell) / 2f
+        val minD = with(density) { 52.dp.toPx() }
+        for ((i, b) in items.withIndex()) {
+            val col = i % plan.cols
+            val row = i / plan.cols
+            val inRow = minOf(plan.cols, n - row * plan.cols)
+            val rowShift = (plan.cols - inRow) * plan.cell / 2f
+            val h = b.p.symbol.hashCode()
+            val jx = (((h and 0xff) / 255f) - 0.5f) * plan.cell * 0.10f
+            val jy = ((((h shr 8) and 0xff) / 255f) - 0.5f) * plan.cell * 0.10f
+            water.hx[i] = x0 + rowShift + (col + 0.5f) * plan.cell + jx
+            water.hy[i] = y0 + (row + 0.5f) * plan.cell + jy
+            water.rr[i] = maxOf(minD, plan.cell * (0.50f + 0.42f * b.x.toFloat()))
+        }
+        LaunchedEffect(water) {
+            var last = withFrameNanos { it }
+            var t = 0f
+            while (true) {
+                val now = withFrameNanos { it }
+                val dt = ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.033f)
+                last = now
+                t += dt
+                water.step(dt, t)
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().pointerInput(water) {
+                // le doigt qui glisse agite l'eau ; les événements ne sont pas consommés, un appui sur une bulle l'ouvre toujours
+                awaitPointerEventScope {
+                    var lastPos: Offset? = null
+                    var lastT = 0L
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull()
+                        if (ch == null || !ch.pressed) {
+                            lastPos = null
+                            continue
                         }
+                        val pos = ch.position
+                        val tt = ch.uptimeMillis
+                        val lp = lastPos
+                        val radius = water.cell * 0.9f
+                        if (lp == null) {
+                            water.poke(pos.x, pos.y, 0f, 0f, radius, 260f)
+                        } else if (tt > lastT) {
+                            val dtS = (tt - lastT) / 1000f
+                            water.poke(pos.x, pos.y, (pos.x - lp.x) / dtS, (pos.y - lp.y) / dtS, radius, 60f)
+                        }
+                        lastPos = pos
+                        lastT = tt
+                    }
+                }
+            }
+        ) {
+            for ((i, b) in items.withIndex()) {
+                key(b.p.id) {
+                    val dTarget = with(density) { water.rr[i].toDp() }
+                    val dDp by animateDpAsState(dTarget, tween(700), label = "bubbleSize")
+                    val color by animateColorAsState(bubbleColor(b.x, b.entryX, up, down), tween(700), label = "bubbleColor")
+                    val cx = with(density) { water.hx[i].toDp() }
+                    val cy = with(density) { water.hy[i].toDp() }
+                    Column(
+                        Modifier
+                            .offset(x = cx - dDp / 2, y = cy - dDp / 2)
+                            .size(dDp)
+                            .graphicsLayer {
+                                translationX = water.tx[i].floatValue
+                                translationY = water.ty[i].floatValue
+                                rotationZ = water.rot[i].floatValue
+                            }
+                            .clip(CircleShape)
+                            .background(color.copy(alpha = 0.22f))
+                            .border(2.dp, color, CircleShape)
+                            .clickable { onOpen(b.p.symbol) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        TokenIcon(b.p.symbol, (dDp.value * 0.30f).dp)
+                        Text(b.p.symbol, fontWeight = FontWeight.Bold, fontSize = (dDp.value * 0.14f).sp, maxLines = 1)
+                        Text(fmtPct(b.pct), fontSize = (dDp.value * 0.115f).sp, color = color, fontWeight = FontWeight.SemiBold)
+                        if (b.p.side == "SHORT") Text("SHORT", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
