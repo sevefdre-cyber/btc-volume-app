@@ -164,6 +164,20 @@ fun activeStrategies(c: Context, cfg: Config): String {
     return if (out.isEmpty()) "aucune" else out.joinToString(" · ")
 }
 
+/** Stratégies en marche, une par puce (écran Scanner). */
+fun activeStrategyList(c: Context, cfg: Config): List<String> {
+    val tc = TradePrefs.load(c)
+    if (!tc.enabled) return listOf("Trading désactivé")
+    val sc = StratPrefs.load(c)
+    val out = ArrayList<String>()
+    if (tc.scanOn) out.add("Scan " + (if (tc.trigger == "AUTO") "auto" else if (tc.trigger == "SEMI") "semi-auto" else "manuel"))
+    if (sc.rankOn) out.add(if (sc.rankShortOn) "Classement long + short" else "Classement long")
+    for (id in BarPrefs.IDS) if (BarPrefs.isToken(id) && BarPrefs.load(c, id).on) out.add("Jetons " + BarPrefs.tfLabel(id))
+    if (cfg.labOn) out.add("Laboratoire")
+    if (cfg.detOn) out.add("Détecteur")
+    return out
+}
+
 fun conductorSummary(tc: TradeConfig): String {
     if (!tc.condOn) return "Inactif : les stratégies ne dépendent pas du flux BTC"
     val parts = ArrayList<String>()

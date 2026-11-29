@@ -1,5 +1,6 @@
 package com.btcvolume.notifier
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
@@ -131,6 +132,13 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<String?>(null) }
+    val pendingChart = ChartNav.pending.value
+    LaunchedEffect(pendingChart) {
+        if (pendingChart != null) {
+            selected = pendingChart
+            ChartNav.pending.value = null
+        }
+    }
     var pricesRest by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     val liveMap by LiveState.ticks.collectAsState()
     val prices: Map<String, Double> = remember(pricesRest, liveMap) {
@@ -202,7 +210,10 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
     if (sel != null) {
         TokenDetail(
             symbol = sel, tc = tc, prices = prices, positions = positions,
-            onBack = { selected = null }, onClose = { toClose = it }
+            onBack = {
+                selected = null
+                ChartNav.back()
+            }, onClose = { toClose = it }
         )
         return
     }

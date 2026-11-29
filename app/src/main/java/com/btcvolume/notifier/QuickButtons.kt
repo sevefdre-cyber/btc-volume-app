@@ -77,7 +77,7 @@ fun QuickAccessButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(OutIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+                Icon(OutIcons.Quick, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(11.dp))
             Column {

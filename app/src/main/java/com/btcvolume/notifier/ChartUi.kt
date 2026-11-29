@@ -181,7 +181,7 @@ fun TokenDetail(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TokenLink(symbol, 22.sp, "/USDT")
+            TokenLink(symbol, 22.sp, "/USDT", chartLink = false)
             if (live != null) Text(fmtPrice(live), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
 

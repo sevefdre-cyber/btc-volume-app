@@ -1,5 +1,7 @@
 package com.btcvolume.notifier
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.BorderStroke
 import android.Manifest
@@ -80,6 +82,21 @@ fun MainScreen() {
     }
     var tab by remember { mutableStateOf(0) }
     var quickOpen by remember { mutableStateOf(false) }
+    // lien « graphique » devant un jeton en position ouverte : bascule sur Trade, le retour ramène à l'onglet d'origine
+    LaunchedEffect(ChartNav.pending.value) {
+        if (ChartNav.pending.value != null) {
+            ChartNav.returnTab = tab
+            tab = 2
+            quickOpen = false
+        }
+    }
+    LaunchedEffect(ChartNav.goBack.value) {
+        if (ChartNav.goBack.value) {
+            ChartNav.returnTab?.let { tab = it }
+            ChartNav.returnTab = null
+            ChartNav.goBack.value = false
+        }
+    }
     var tc by remember { mutableStateOf(TradePrefs.load(ctx)) }
     val updateTc: (TradeConfig) -> Unit = {
         tc = it
@@ -179,31 +196,50 @@ fun RatioBadge(ratio: Double) {
 
 /** Nom d'un jeton : lien souligné vers sa page de trading sur Binance. */
 @Composable
-fun TokenLink(symbol: String, size: TextUnit = 16.sp, suffix: String = "") {
+fun TokenLink(symbol: String, size: TextUnit = 16.sp, suffix: String = "", chartLink: Boolean = true) {
     val uri = LocalUriHandler.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable {
-            try {
-                uri.openUri("https://www.binance.com/fr/trade/${symbol}_USDT?type=spot")
-            } catch (e: Exception) {
-                // aucun navigateur disponible
+    val positions by Positions.items.collectAsState()
+    val hasOpen = chartLink && positions.any { it.status == "OPEN" && it.symbol == symbol }
+    val primary = MaterialTheme.colorScheme.primary
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (hasOpen) {
+            // position ouverte (toutes stratégies) : un appui ouvre le graphique du jeton
+            Box(
+                Modifier
+                    .size((size.value * 1.7f).dp)
+                    .clip(CircleShape)
+                    .background(primary.copy(alpha = 0.16f))
+                    .clickable { ChartNav.open(symbol) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    OutIcons.Chart, contentDescription = "Voir le graphique de $symbol", tint = primary,
+                    modifier = Modifier.size((size.value * 1.05f).dp)
+                )
             }
+            Spacer(Modifier.width(6.dp))
         }
-    ) {
-        Text(
-            symbol + suffix,
-            fontWeight = FontWeight.Bold,
-            fontSize = size,
-            textDecoration = TextDecoration.Underline
-        )
-        Spacer(Modifier.width(4.dp))
-        Icon(
-            OutIcons.Open,
-            contentDescription = "Ouvrir $symbol/USDT sur Binance",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size((size.value * 0.85f).dp)
-        )
+        TokenIcon(symbol, (size.value * 1.45f).dp)
+        Spacer(Modifier.width(7.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable {
+                try {
+                    uri.openUri("https://www.binance.com/fr/trade/${symbol}_USDT?type=spot")
+                } catch (e: Exception) {
+                    // aucun navigateur disponible
+                }
+            }
+        ) {
+            Text(symbol + suffix, fontWeight = FontWeight.Bold, fontSize = size)
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                OutIcons.Open,
+                contentDescription = "Ouvrir $symbol/USDT sur Binance",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size((size.value * 0.8f).dp)
+            )
+        }
     }
 }
 
@@ -260,27 +296,23 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
         item { ChoiceRow(listOf("SCAN" to "Scan par bougie", "RANK" to "Classement live", "ACT" to "Plus actifs"), view) { view = it } }
         item {
             AppCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .background(if (running) UpColor else DownColor, CircleShape)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (running) "Surveillance active" else "Arrêtée",
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        StatusPill(running)
+                        Spacer(Modifier.weight(1f))
+                        if (running && monitored > 0) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("$monitored / $total", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Muted("paires USDT suivies")
+                            }
+                        }
                     }
                     Muted(status)
                     val tick = rememberTick()
-                    Muted("Stratégies en cours : " + remember(tick, cfg) { activeStrategies(ctx, cfg) })
-                    if (running && monitored > 0) {
-                        Muted("$monitored cryptos surveillées sur $total paires USDT")
-                    }
+                    val strategies = remember(tick, cfg) { activeStrategyList(ctx, cfg) }
+                    if (strategies.isEmpty()) Muted("Aucune stratégie en cours") else PillRow(strategies, MaterialTheme.colorScheme.primary)
                     val barStatus by BarrierEngine.status.collectAsState()
-                    BarrierFlowLines(barStatus, tick)
+                    InsetBox { BarrierFlowLines(barStatus, tick) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
@@ -299,11 +331,10 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
             }
         }
         item {
-            Text(
-                "Cryptos analysées (${rows.size}) · triées par ratio de volume",
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionLabel("Cryptos analysées · ${rows.size}")
+                Muted("Triées par ratio de volume")
+            }
         }
         if (rows.isEmpty()) {
             item { Muted("Rien à afficher. Démarrez la surveillance : le premier scan prend quelques secondes.") }
@@ -315,46 +346,51 @@ fun ScannerTab(cfg: Config, update: (Config) -> Unit) {
 @Composable
 fun ScanRowCard(r: ScanRow, cfg: Config, update: (Config) -> Unit, live: Tick?, score: Double?) {
     val fav = r.symbol in cfg.favorites
+    val px = live?.price ?: r.price
+    val candlePct = if (live != null && r.curOpen > 0.0) (live.price - r.curOpen) / r.curOpen * 100.0 else r.changePct
+    val pct24 = if (live != null && live.open24 > 0.0) (live.price - live.open24) / live.open24 * 100.0 else null
     AppCard {
         Row(
-            Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val px = live?.price ?: r.price
-            val candlePct = if (live != null && r.curOpen > 0.0) (live.price - r.curOpen) / r.curOpen * 100.0 else r.changePct
-            val pct24 = if (live != null && live.open24 > 0.0) (live.price - live.open24) / live.open24 * 100.0 else null
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 TokenLink(r.symbol)
-                SideBadge(score)
-                Muted("${fmtPrice(px)} USDT · Vol ${fmtVol(r.volUsdt)}")
-                if (pct24 != null) Muted("24 h ${fmtPct(pct24)}")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(fmtPrice(px), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("USDT · Vol ${fmtVol(r.volUsdt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SideBadge(score)
+                    if (pct24 != null) {
+                        Text("24 h ${fmtPct(pct24)}", fontSize = 11.sp, color = if (pct24 >= 0) UpColor else DownColor)
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RatioBadge(r.ratio)
-                Text(
-                    fmtPct(candlePct),
-                    color = if (candlePct >= 0) UpColor else DownColor,
-                    fontSize = 13.sp
-                )
+                ChangePill(candlePct)
             }
-            IconButton(onClick = {
-                val f = if (fav) cfg.favorites - r.symbol else cfg.favorites + r.symbol
-                update(cfg.copy(favorites = f))
-            }) {
-                Icon(
-                    if (fav) FillIcons.Star else OutIcons.Star,
-                    contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(onClick = {
-                update(cfg.copy(excluded = cfg.excluded + r.symbol, favorites = cfg.favorites - r.symbol))
-            }) {
-                Icon(
-                    OutIcons.Block,
-                    contentDescription = "Exclure ${r.symbol}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column {
+                IconButton(
+                    onClick = {
+                        val f = if (fav) cfg.favorites - r.symbol else cfg.favorites + r.symbol
+                        update(cfg.copy(favorites = f))
+                    },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        if (fav) FillIcons.Star else OutIcons.Star,
+                        contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
+                    onClick = { update(cfg.copy(excluded = cfg.excluded + r.symbol, favorites = cfg.favorites - r.symbol)) },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(OutIcons.Block, contentDescription = "Exclure ${r.symbol}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

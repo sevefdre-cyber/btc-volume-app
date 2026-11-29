@@ -8,6 +8,8 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Notifications
@@ -41,4 +43,6 @@ object OutIcons {
     val Warning: ImageVector = Icons.Outlined.Warning
     val Up: ImageVector = Icons.Outlined.ArrowDropUp
     val Down: ImageVector = Icons.Outlined.ArrowDropDown
+    val Quick: ImageVector = Icons.Outlined.FlashOn        // accès rapide : un éclair, distinct des réglages
+    val Chart: ImageVector = Icons.Outlined.ShowChart      // passage au graphique
 }
