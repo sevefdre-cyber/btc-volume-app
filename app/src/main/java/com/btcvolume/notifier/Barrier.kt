@@ -14,7 +14,8 @@ import kotlin.math.abs
  */
 data class BarCfg(
     val on: Boolean = false,
-    val thr: Double = 0.65,        // variation minimale de la bougie, en %
+    val thr: Double = 0.65,        // corps de bougie minimal (variation clôture / ouverture), en %
+    val thrMax: Double = 100.0,    // corps de bougie maximal, en % (100 = sans limite) : la bougie doit être dans l'intervalle [thr, thrMax[
     val macd: Int = 1,             // 0 = sans MACD, 1 = 12/26/9, 2 = 8/17/9, 3 = 5/13/5
     val waitCross: Int = 3,        // bougie d'abord : nombre de bougies pour attendre le croisement du MACD
     val waitCandle: Int = 6,       // croisement d'abord : nombre de bougies pour attendre la bougie (0 = sans limite)
@@ -73,6 +74,7 @@ object BarPrefs {
         return BarCfg(
             on = p.getBoolean("$id.on", d.on),
             thr = dbl("thr", d.thr),
+            thrMax = dbl("thrMax", d.thrMax),
             macd = p.getInt("$id.macd", d.macd),
             waitCross = p.getInt("$id.wc", d.waitCross),
             waitCandle = p.getInt("$id.wcd", d.waitCandle),
@@ -91,6 +93,7 @@ object BarPrefs {
         sp(c).edit()
             .putBoolean("$id.on", x.on)
             .putString("$id.thr", x.thr.toString())
+            .putString("$id.thrMax", x.thrMax.toString())
             .putInt("$id.macd", x.macd)
             .putInt("$id.wc", x.waitCross)
             .putInt("$id.wcd", x.waitCandle)
@@ -131,7 +134,7 @@ object BarrierLogic {
     /** Indices des bougies où la barrière se déclenche dans le sens [dir]. [dif] et [dea] sont null pour « sans MACD ». */
     fun fires(
         ret: DoubleArray, dif: DoubleArray?, dea: DoubleArray?,
-        thr: Double, waitCross: Int, waitCandle: Int, dir: Int
+        thr: Double, waitCross: Int, waitCandle: Int, dir: Int, thrMax: Double = Double.POSITIVE_INFINITY
     ): IntArray {
         var out = IntArray(16)
         var cnt = 0
@@ -139,7 +142,8 @@ object BarrierLogic {
         var lastCross = -1_000_000
         var lastFire = -1_000_000
         for (i in 1 until ret.size) {
-            val candle = dir * ret[i] >= thr
+            val body = dir * ret[i]
+            val candle = body >= thr && body < thrMax
             if (candle) lastCand = i
             var state = true
             var cross = false
@@ -171,18 +175,20 @@ object BarrierLogic {
     fun waiting(ret: DoubleArray, dif: DoubleArray?, dea: DoubleArray?, cfg: BarCfg): String {
         val n = ret.size
         val thr = fmtNum(cfg.thr)
-        if (dif == null || dea == null) return "attente d'une bougie d'au moins ±$thr %"
+        val cap = if (cfg.thrMax < 100.0) " (et < ${fmtNum(cfg.thrMax)} %)" else ""
+        if (dif == null || dea == null) return "attente d'une bougie d'au moins ±$thr %$cap"
         val dir = if (dif[n - 1] > dea[n - 1]) 1 else -1
         // bougie d'abord : une bougie qualifiante récente va à l'inverse de l'état actuel du MACD, on attend le croisement
         for (k in 0 until minOf(cfg.waitCross, n - 1)) {
-            if (-dir * ret[n - 1 - k] >= cfg.thr) {
+            val body = -dir * ret[n - 1 - k]
+            if (body >= cfg.thr && body < cfg.thrMax) {
                 val sens = if (dir > 0) "baissier" else "haussier"
                 val cross = if (dir > 0) "baissier" else "haussier"
-                return "bougie $sens ≥ $thr % vue il y a $k bougie(s) : attente du croisement $cross du MACD"
+                return "bougie $sens ≥ $thr %$cap vue il y a $k bougie(s) : attente du croisement $cross du MACD"
             }
         }
-        return if (dir > 0) "croisement haussier fait : attente d'une bougie ≥ +$thr %"
-        else "croisement baissier fait : attente d'une bougie ≤ −$thr %"
+        return if (dir > 0) "croisement haussier fait : attente d'une bougie ≥ +$thr %$cap"
+        else "croisement baissier fait : attente d'une bougie ≤ −$thr %$cap"
     }
 
     /** Applique la règle aux bougies fermées [cs] et dit si elle se déclenche sur la DERNIÈRE bougie. */
@@ -196,8 +202,8 @@ object BarrierLogic {
             dif = l[0]
             dea = l[1]
         }
-        val fl = fires(ret, dif, dea, cfg.thr, cfg.waitCross, cfg.waitCandle, 1)
-        val fs = fires(ret, dif, dea, cfg.thr, cfg.waitCross, cfg.waitCandle, -1)
+        val fl = fires(ret, dif, dea, cfg.thr, cfg.waitCross, cfg.waitCandle, 1, cfg.thrMax)
+        val fs = fires(ret, dif, dea, cfg.thr, cfg.waitCross, cfg.waitCandle, -1, cfg.thrMax)
         return Verdict(
             ret[n - 1], dif?.get(n - 1) ?: Double.NaN, dea?.get(n - 1) ?: Double.NaN,
             fl.isNotEmpty() && fl.last() == n - 1, fs.isNotEmpty() && fs.last() == n - 1,

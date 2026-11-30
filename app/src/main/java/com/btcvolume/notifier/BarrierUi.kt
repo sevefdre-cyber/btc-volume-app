@@ -61,9 +61,8 @@ fun ConductorCard(tc: TradeConfig, updateTc: (TradeConfig) -> Unit) {
 }
 
 private fun combosLabel(id: String): String = when (id) {
-    "BAR60" -> "~24 000 combinaisons"
-    "TOK3", "TOK15", "TOK60" -> "~3 000 combinaisons"
-    else -> "~28 000 combinaisons"
+    "TOK3", "TOK15", "TOK60" -> "~10 000 combinaisons"
+    else -> "~63 000 combinaisons"
 }
 
 @Composable
@@ -95,7 +94,9 @@ fun BarrierCard(id: String) {
                     "Filtre sur les bougies de ${BarPrefs.tf(id)} de Bitcoin, analysées à chaque clôture. Il n'ouvre aucune position : il ouvre ou ferme la porte aux stratégies (voir le chef d'orchestre et la case « Fonctionner sous la barrière » des stratégies)."
                 }
             )
-            NumField("Seuil de la bougie (%)", bc.thr) { set(bc.copy(thr = it.coerceAtLeast(0.05))) }
+            NumField("Corps de bougie minimal (%)", bc.thr) { set(bc.copy(thr = it.coerceAtLeast(0.0))) }
+            NumField("Corps de bougie maximal (%, 100 = sans limite)", bc.thrMax) { set(bc.copy(thrMax = it.coerceAtLeast(0.05))) }
+            Muted("La bougie qualifie si son corps (clôture contre ouverture) est dans l'intervalle [minimal ; maximal[. Le balayage étendu teste des intervalles de 0 à 9 %.")
             if (!token) {
                 NumField("Durée d'ouverture pour le scan et le classement (minutes)", bc.openMin.toDouble()) { set(bc.copy(openMin = it.toInt().coerceIn(1, 1440))) }
                 SwitchRow(

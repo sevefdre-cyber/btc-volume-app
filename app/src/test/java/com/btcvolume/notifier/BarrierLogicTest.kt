@@ -87,4 +87,23 @@ class BarrierLogicTest {
         val txt = BarrierLogic.waiting(ret(n - 1 to 1.0), DoubleArray(n) { -1.0 }, dea, BarCfg(thr = thr, waitCross = 3))
         assertTrue(txt, txt.contains("attente du croisement haussier"))
     }
+
+    @Test fun intervalleDeCorps_uneBougieTropGrosseNeDeclenchePas() {
+        // corps de 1,0 % : dans [0,2 ; 2,0[ elle déclenche, dans [0,2 ; 0,8[ elle est exclue
+        assertArrayEquals(intArrayOf(50), BarrierLogic.fires(ret(50 to 1.0), null, null, 0.2, 3, 6, 1, 2.0))
+        assertArrayEquals(intArrayOf(), BarrierLogic.fires(ret(50 to 1.0), null, null, 0.2, 3, 6, 1, 0.8))
+    }
+
+    @Test fun intervalleDeCorps_laBorneMaximaleEstExclue() {
+        assertArrayEquals(intArrayOf(), BarrierLogic.fires(ret(50 to 1.0), null, null, 0.2, 3, 6, 1, 1.0))
+    }
+
+    @Test fun intervalleDeCorps_sansBorneMaximaleLeComportementEstInchange() {
+        assertArrayEquals(intArrayOf(50), BarrierLogic.fires(ret(50 to 8.0), null, null, 0.65, 3, 6, 1))
+    }
+
+    @Test fun etatDattente_indiqueLaBorneMaximale() {
+        val txt = BarrierLogic.waiting(ret(), DoubleArray(n) { 1.0 }, dea, BarCfg(thr = thr, thrMax = 2.0))
+        assertTrue(txt, txt.contains("< 2"))
+    }
 }

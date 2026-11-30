@@ -336,6 +336,8 @@ fun TradeTab(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, updateTc: (
                             updateTc(tc.copy(maxPositions = it.toInt().coerceAtLeast(0)))
                         }
                         NumField("Limite de perte par jour (USDT)", tc.dailyLossLimit) { updateTc(tc.copy(dailyLossLimit = it)) }
+                        NumField("Cooldown après achat d'un jeton (minutes, 0 = aucun)", tc.buyCooldownMin.toDouble()) { updateTc(tc.copy(buyCooldownMin = it.toInt().coerceAtLeast(0))) }
+                        Muted("Un jeton déjà acheté ne peut pas être racheté par une stratégie avant ce délai, compté depuis l'ouverture ou la clôture de sa dernière position. Vos achats manuels et semi-automatiques ne sont pas concernés.")
                         SwitchRow(
                             "Paliers de take-profit (TP1, TP2, TP3)",
                             "Simulation et Futures Testnet : sortie en 3 temps. Les niveaux se règlent aussi en glissant les lignes sur le graphique d'un jeton.",

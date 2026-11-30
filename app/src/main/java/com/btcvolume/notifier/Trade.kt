@@ -36,7 +36,8 @@ data class TradeConfig(
     val scanGateMask: Int = 7,           // barrières retenues : 1 = 3 min, 2 = 15 min, 4 = 1 h
     val condOn: Boolean = false,         // chef d'orchestre : aucune entrée hors flux BTC ouvert (sauf mode jeton seul)
     val condMask: Int = 7,               // barrières du chef d'orchestre : 1 = 3 min, 2 = 15 min, 4 = 1 h
-    val lastSpotEnv: String = "SIM"       // dernier environnement spot, pour revenir du Futures
+    val lastSpotEnv: String = "SIM",      // dernier environnement spot, pour revenir du Futures
+    val buyCooldownMin: Int = 30         // cooldown après achat d'un jeton, en minutes (0 = aucun)
 )
 
 private fun SharedPreferences.dbl(key: String, def: Double): Double =
@@ -78,7 +79,8 @@ object TradePrefs {
             scanGateMask = p.getInt("scanGateMask", d.scanGateMask),
             condOn = p.getBoolean("condOn", d.condOn),
             condMask = p.getInt("condMask", d.condMask),
-            lastSpotEnv = p.getString("lastSpotEnv", d.lastSpotEnv) ?: d.lastSpotEnv
+            lastSpotEnv = p.getString("lastSpotEnv", d.lastSpotEnv) ?: d.lastSpotEnv,
+            buyCooldownMin = p.getInt("buyCooldownMin", d.buyCooldownMin)
         )
     }
 
@@ -113,6 +115,7 @@ object TradePrefs {
             .putBoolean("condOn", t.condOn)
             .putInt("condMask", t.condMask)
             .putString("lastSpotEnv", t.lastSpotEnv)
+            .putInt("buyCooldownMin", t.buyCooldownMin)
             .apply()
     }
 }
@@ -237,5 +240,23 @@ object Positions {
         }
         c.getSharedPreferences("positions", Context.MODE_PRIVATE)
             .edit().putString("items", arr.toString()).apply()
+    }
+}
+
+/**
+ * Cooldown d'achat : un jeton déjà acheté ne peut pas être racheté avant [cooldownMin] minutes. Le délai se compte depuis la dernière
+ * ouverture ou clôture d'une position sur ce jeton dans le même environnement (il survit donc au redémarrage de l'application).
+ */
+object BuyCooldown {
+    fun remainingMs(positions: List<Position>, base: String, env: String, nowMs: Long, cooldownMin: Int): Long {
+        if (cooldownMin <= 0) return 0L
+        var last = 0L
+        for (p in positions) {
+            if (p.symbol != base || p.mode != env) continue
+            val t = if (p.status == "CLOSED" && p.closeTime > 0) p.closeTime else p.openTime
+            if (t > last) last = t
+        }
+        if (last == 0L) return 0L
+        return maxOf(0L, last + cooldownMin * 60_000L - nowMs)
     }
 }

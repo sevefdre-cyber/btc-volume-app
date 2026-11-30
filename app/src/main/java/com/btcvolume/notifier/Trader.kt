@@ -188,6 +188,15 @@ object Trader {
             DebugLog.log("ORDRE", "ACHAT ignoré $base source=$source strat=${strategy.ifEmpty { "-" }} : $dup")
             return TradeResult(false, dup)
         }
+        // cooldown après achat : les achats manuels et semi-automatiques (décision de l'utilisateur) ne sont pas concernés
+        if (source != "MANUAL" && source != "SEMI") {
+            val left = BuyCooldown.remainingMs(Positions.items.value, base, tc.env, System.currentTimeMillis(), tc.buyCooldownMin)
+            if (left > 0L) {
+                val why = "Cooldown : $base déjà acheté récemment, nouvel achat possible dans ${(left + 59_999L) / 60_000L} min"
+                DebugLog.log("ORDRE", "ACHAT bloqué $base source=$source strat=${strategy.ifEmpty { "-" }} : $why")
+                return TradeResult(false, why)
+            }
+        }
         if (side == "SHORT" && tc.env != "FTEST") {
             val why = "SHORT refusé : les positions SHORT n'existent qu'en mode Futures (bascule SPOT / FUTURES)"
             DebugLog.log("ORDRE", "ACHAT bloqué $base source=$source strat=${strategy.ifEmpty { "-" }} : $why")

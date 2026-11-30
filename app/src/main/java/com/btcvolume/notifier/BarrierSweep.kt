@@ -26,17 +26,31 @@ class BResult(
 )
 
 /** Grille testée pour une taille de bougie. Pour les barrières BTC et pour le mode jeton (grille plus petite). */
-private class BGrid(val tf: String, token: Boolean) {
+internal class BGrid(val tf: String, token: Boolean) {
     val barMin: Int = when (tf) {
         "15m" -> 15
         "1h" -> 60
         else -> 3
     }
-    val thr: DoubleArray = when (tf) {
-        "15m" -> doubleArrayOf(0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5)
-        "1h" -> doubleArrayOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0)
-        else -> doubleArrayOf(0.3, 0.4, 0.5, 0.65, 0.8, 1.0, 1.5)
+    /** Bornes testées du corps de bougie, de 0 à 9 % : chaque paire (min, max) forme un intervalle, plus « min et au-delà ». */
+    val edges: DoubleArray = if (token) {
+        doubleArrayOf(0.0, 0.5, 1.0, 2.0, 4.0, 9.0)
+    } else {
+        doubleArrayOf(0.0, 0.3, 0.65, 1.0, 1.5, 2.0, 3.0, 5.0, 9.0)
     }
+    val bands: List<DoubleArray> = buildBands()
+
+    private fun buildBands(): List<DoubleArray> {
+        val out = ArrayList<DoubleArray>()
+        for (i in edges.indices) {
+            for (j in i + 1 until edges.size) out.add(doubleArrayOf(edges[i], edges[j]))
+            out.add(doubleArrayOf(edges[i], Double.POSITIVE_INFINITY))
+        }
+        return out
+    }
+
+    fun lo(b: Int): Double = bands[b][0]
+    fun hi(b: Int): Double = bands[b][1]
     val tpsl: Array<DoubleArray> = when (tf) {
         "15m" -> arrayOf(doubleArrayOf(1.5, 1.0), doubleArrayOf(2.5, 1.5), doubleArrayOf(4.0, 2.0), doubleArrayOf(6.0, 3.0))
         "1h" -> arrayOf(doubleArrayOf(2.0, 1.5), doubleArrayOf(3.0, 2.0), doubleArrayOf(5.0, 3.0), doubleArrayOf(8.0, 4.0))
@@ -47,16 +61,16 @@ private class BGrid(val tf: String, token: Boolean) {
         "1h" -> intArrayOf(360, 1440, 4320)
         else -> intArrayOf(30, 90, 240)
     }
-    val wcs: IntArray = if (token) intArrayOf(1, 3) else intArrayOf(1, 3, 6)
-    val wcds: IntArray = if (token) intArrayOf(0, 6) else intArrayOf(0, 6, 20)
+    val wcs: IntArray = intArrayOf(1, 3)
+    val wcds: IntArray = intArrayOf(0, 6)
     val ne: Int = tpsl.size * holdMin.size
 
-    /** Chaque jeu : [indice du seuil, MACD (0 à 3), attente du croisement, attente de la bougie]. */
+    /** Chaque jeu : [indice de l'intervalle de corps, MACD (0 à 3), attente du croisement, attente de la bougie]. */
     val sets: List<IntArray> = buildSets()
 
     private fun buildSets(): List<IntArray> {
         val out = ArrayList<IntArray>()
-        for (ti in thr.indices) {
+        for (ti in bands.indices) {
             out.add(intArrayOf(ti, 0, 0, 0))
             for (m in 1..3) for (wc in wcs) for (wcd in wcds) out.add(intArrayOf(ti, m, wc, wcd))
         }
@@ -71,7 +85,12 @@ private class BGrid(val tf: String, token: Boolean) {
 
     fun label(set: IntArray, side: Int, k: Int, e: Int): String {
         val sb = StringBuilder()
-        sb.append("seuil ").append(fmtNum(thr[set[0]])).append(" % · ").append(BarrierLogic.macdName(set[1]))
+        if (hi(set[0]).isInfinite()) {
+            sb.append("corps de bougie ≥ ").append(fmtNum(lo(set[0]))).append(" %")
+        } else {
+            sb.append("corps de bougie de ").append(fmtNum(lo(set[0]))).append(" à ").append(fmtNum(hi(set[0]))).append(" %")
+        }
+        sb.append(" · ").append(BarrierLogic.macdName(set[1]))
         if (set[1] > 0) {
             sb.append(" · croisement ≤").append(set[2]).append(" bougie(s) après la bougie")
             sb.append(" · bougie ").append(if (set[3] == 0) "sans limite" else "≤${set[3]} bougie(s) après le croisement")
@@ -85,7 +104,7 @@ private class BGrid(val tf: String, token: Boolean) {
 
     fun applier(set: IntArray, side: Int, k: Int, e: Int): (BarCfg) -> BarCfg = { b ->
         b.copy(
-            thr = thr[set[0]], macd = set[1],
+            thr = lo(set[0]), thrMax = if (hi(set[0]).isInfinite()) 100.0 else hi(set[0]), macd = set[1],
             waitCross = if (set[1] == 0) b.waitCross else set[2],
             waitCandle = if (set[1] == 0) b.waitCandle else set[3],
             k = if (k > 0) k else b.k,
@@ -158,7 +177,8 @@ private class VAcc(val v: Int) {
 object BarrierSweep {
     private const val FEE = 0.2          // frais aller-retour, en %
     private const val STOP_EXTRA = 0.1   // glissement supplémentaire quand le stop est touché
-    private val KS = intArrayOf(1, 3, 5, 10)
+    private val KS = intArrayOf(1, 3, 5)
+    private val NK = KS.size
 
     private fun load(c: Context, tf: String, base: String): Series? {
         val a = HistoryStore.readArrays(c, tf, base) ?: return null
@@ -289,8 +309,8 @@ object BarrierSweep {
             val ln = if (set[1] == 0) null else lines[set[1]]
             val dif = ln?.get(0)
             val dea = ln?.get(1)
-            fireL.add(BarrierLogic.fires(ret, dif, dea, g.thr[set[0]], set[2], set[3], 1).filter { it >= startIdx }.toIntArray())
-            fireS.add(BarrierLogic.fires(ret, dif, dea, g.thr[set[0]], set[2], set[3], -1).filter { it >= startIdx }.toIntArray())
+            fireL.add(BarrierLogic.fires(ret, dif, dea, g.lo(set[0]), set[2], set[3], 1, g.hi(set[0])).filter { it >= startIdx }.toIntArray())
+            fireS.add(BarrierLogic.fires(ret, dif, dea, g.lo(set[0]), set[2], set[3], -1, g.hi(set[0])).filter { it >= startIdx }.toIntArray())
         }
         // couples (bougie, sens) distincts
         val uMap = HashMap<Int, Int>()
@@ -389,14 +409,14 @@ object BarrierSweep {
 
         // évaluation de toutes les variantes : un événement = un déclenchement (moyenne des K jetons)
         progress("Barrière $tf : évaluation des combinaisons…")
-        val v = s * 3 * 4 * ne
+        val v = s * 3 * NK * ne
         val acc = VAcc(v)
         for (si in 0 until s) {
             for (side in 0..2) {
-                for (ki in 0..3) {
+                for (ki in 0 until NK) {
                     val k = KS[ki]
                     for (e in 0 until ne) {
-                        val vi = ((si * 3 + side) * 4 + ki) * ne + e
+                        val vi = ((si * 3 + side) * NK + ki) * ne + e
                         for (dirIdx in 0..1) {
                             if (side == 0 && dirIdx == 1) continue
                             if (side == 1 && dirIdx == 0) continue
@@ -422,9 +442,9 @@ object BarrierSweep {
                 }
             }
         }
-        val setOf = { vi: Int -> g.sets[vi / (3 * 4 * ne)] }
-        val sideOf = { vi: Int -> (vi / (4 * ne)) % 3 }
-        val kOf = { vi: Int -> KS[(vi / ne) % 4] }
+        val setOf = { vi: Int -> g.sets[vi / (3 * NK * ne)] }
+        val sideOf = { vi: Int -> (vi / (NK * ne)) % 3 }
+        val kOf = { vi: Int -> KS[(vi / ne) % NK] }
         val eOf = { vi: Int -> vi % ne }
         return finish(
             "Barrière BTC $tf", "déclenchement(s)", acc, v, 5, 8,
@@ -460,8 +480,8 @@ object BarrierSweep {
         val ne = g.ne
         val s = g.sets.size
         val v = s * 3 * ne
-        val csum = DoubleArray(v * nc)
-        val ccnt = IntArray(v * nc)
+        val csum = FloatArray(v * nc)
+        val ccnt = ShortArray(v * nc)
         val syms = HistoryStore.symbols(c).filter { it != "BTC" }.take(nTok)
         if (syms.size < 10) throw IOException("Pas assez de cryptos dans l'historique : relancez le téléchargement.")
         var trades = 0
@@ -481,7 +501,7 @@ object BarrierSweep {
                 val dea = ln?.get(1)
                 for (dirIdx in 0..1) {
                     val dir = if (dirIdx == 0) 1 else -1
-                    val fl = BarrierLogic.fires(ret, dif, dea, g.thr[set[0]], set[2], set[3], dir)
+                    val fl = BarrierLogic.fires(ret, dif, dea, g.lo(set[0]), set[2], set[3], dir, g.hi(set[0]))
                     for (b in fl) {
                         if (b + 1 >= n || se.t[b] < startT) continue
                         val key = b * 2 + dirIdx
@@ -495,10 +515,10 @@ object BarrierSweep {
                             if (x.isNaN()) continue
                             val v1 = (si * 3 + dirIdx) * ne + e
                             val v2 = (si * 3 + 2) * ne + e
-                            csum[v1 * nc + cl] += x.toDouble()
-                            ccnt[v1 * nc + cl]++
-                            csum[v2 * nc + cl] += x.toDouble()
-                            ccnt[v2 * nc + cl]++
+                            csum[v1 * nc + cl] += x
+                            if (ccnt[v1 * nc + cl] < 32000) ccnt[v1 * nc + cl] = (ccnt[v1 * nc + cl] + 1).toShort()
+                            csum[v2 * nc + cl] += x
+                            if (ccnt[v2 * nc + cl] < 32000) ccnt[v2 * nc + cl] = (ccnt[v2 * nc + cl] + 1).toShort()
                         }
                     }
                 }
@@ -510,9 +530,9 @@ object BarrierSweep {
         var clusters = 0
         for (vi in 0 until v) {
             for (cl in 0 until nc) {
-                val cnt = ccnt[vi * nc + cl]
+                val cnt = ccnt[vi * nc + cl].toInt()
                 if (cnt > 0) {
-                    acc.add(vi, (cl * NB / nc).coerceIn(0, NB - 1), csum[vi * nc + cl] / cnt)
+                    acc.add(vi, (cl * NB / nc).coerceIn(0, NB - 1), (csum[vi * nc + cl] / cnt).toDouble())
                     clusters++
                 }
             }
