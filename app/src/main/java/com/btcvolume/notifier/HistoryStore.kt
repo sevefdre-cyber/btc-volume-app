@@ -46,7 +46,7 @@ object HistoryStore {
         tmp.renameTo(target)
     }
 
-    class HistArrays(val t: LongArray, val o: FloatArray, val h: FloatArray, val l: FloatArray, val c: FloatArray)
+    class HistArrays(val t: LongArray, val o: FloatArray, val h: FloatArray, val l: FloatArray, val c: FloatArray, val v: FloatArray)
 
     /** Même lecture que [read], mais en tableaux compacts : utilisée par les balayages pour économiser la mémoire. */
     fun readArrays(c: Context, interval: String, base: String): HistArrays? {
@@ -60,15 +60,16 @@ object HistoryStore {
                 val h = FloatArray(n)
                 val l = FloatArray(n)
                 val cl = FloatArray(n)
+                val vol = FloatArray(n)
                 for (i in 0 until n) {
                     t[i] = (inp.readInt() + BASE_SECS) * 1000L
                     o[i] = inp.readFloat()
                     h[i] = inp.readFloat()
                     l[i] = inp.readFloat()
                     cl[i] = inp.readFloat()
-                    inp.readFloat()
+                    vol[i] = inp.readFloat()
                 }
-                HistArrays(t, o, h, l, cl)
+                HistArrays(t, o, h, l, cl, vol)
             }
         } catch (e: Exception) { DebugLog.warn("HistoryStore:73", e);
             null

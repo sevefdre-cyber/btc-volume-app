@@ -140,6 +140,7 @@ fun QuickAccessScreen(cfg: Config, update: (Config) -> Unit, tc: TradeConfig, up
                 SectionLabel("Données et backtests")
                 Accordion("tools-backtest", OutIcons.Science, "Backtest", "Tester les stratégies sur l'historique", wrapCards = true) { BacktestCard(cfg, tc, update, updateTc) }
                 Accordion("tools-history", OutIcons.Storage, "Historique des données", "Données téléchargées sur le téléphone", wrapCards = true) { HistoryCard(cfg, tc, update, updateTc) }
+                EventStudyCard()
             }
         }
     }
