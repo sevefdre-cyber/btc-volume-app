@@ -1,5 +1,7 @@
 package com.btcvolume.notifier
 
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.PanTool
@@ -62,5 +64,7 @@ object OutIcons {
     val StHand: ImageVector = Icons.Outlined.PanTool             // clôture manuelle
     val StFlag: ImageVector = Icons.Outlined.Flag                // autre motif
     val Close: ImageVector = Icons.Outlined.Close
+    val Download: ImageVector = Icons.Outlined.Download
+    val Share: ImageVector = Icons.Outlined.Share
     val Bubbles: ImageVector = Icons.Outlined.BubbleChart
 }

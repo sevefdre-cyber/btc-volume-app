@@ -89,6 +89,7 @@ fun EventStudyCard() {
         val r = res
         if (r != null) {
             Muted("${r.tokens} cryptos analysées · ${r.candidates} grosses bougies.")
+            ShareResultsRow("etude-explosion", "Étude d'événements compression puis explosion") { DebugLog.studyLines(r).joinToString("\n") }
             SectionLabel("Filtres ajoutés un à un")
             for (row in r.rows) StudyRowView(row)
             Text(EventStudy.verdict(r.rows.last(), r.rows.first()), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

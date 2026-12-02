@@ -165,6 +165,7 @@ private fun r2(x: Double): Double = Math.round(x * 100) / 100.0
 
 @Composable
 fun BarrierResultView(r: BResult, onApply: ((BarCfg) -> BarCfg) -> Unit) {
+    ShareResultsRow("balayage-" + r.title, "Balayage étendu : " + r.title) { DebugLog.barrierLines(r).joinToString("\n") }
     Muted("${r.combos} combinaisons testées · ${r.events} ${r.unit} · ${r.trades} signaux simulés sur ${r.tokens} cryptos.")
     Text(
         "Seuil de hasard : t ≥ ${fmtNum(r2(r.threshold))} · ${r.above} combinaison(s) le dépassent",

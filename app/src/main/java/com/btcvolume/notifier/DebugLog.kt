@@ -303,7 +303,7 @@ object DebugLog {
         btWrite("balayage étendu par événements (historique local)", lines)
     }
 
-    fun logStudy(r: EventStudy.Result) {
+    fun studyLines(r: EventStudy.Result): List<String> {
         val lines = ArrayList<String>()
         lines.add("cryptos=${r.tokens} jours=${r.days} grosses bougies=${r.candidates}")
         lines.add(r.note)
@@ -311,10 +311,14 @@ object DebugLog {
         for (x in r.rows) lines.add(row(x))
         for (x in r.bands) lines.add(row(x))
         lines.add("heures locales du profil complet : " + r.hours.joinToString { "${it.first}h=${it.second}" })
-        btWrite("étude d'événements compression puis explosion", lines)
+        return lines
     }
 
-    fun logBarrier(r: BResult) {
+    fun logStudy(r: EventStudy.Result) {
+        btWrite("étude d'événements compression puis explosion", studyLines(r))
+    }
+
+    fun barrierLines(r: BResult): List<String> {
         val lines = ArrayList<String>()
         lines.add("combinaisons=${r.combos} événements=${r.events} (${r.unit}) signaux=${r.trades} cryptos=${r.tokens} seuil de hasard t=${f(r.threshold)} au-dessus=${r.above}")
         lines.add(r.note)
@@ -327,10 +331,14 @@ object DebugLog {
         }
         lines.add("total validé : n=${r.pooledN} moy=${f(r.pooledAvg, 3)}% PF=${f(r.pooledPf)} réussite=${r.pooledWin}%")
         for ((i, t) in r.top.withIndex()) lines.add("top ${i + 1} : ${t.label} | n=${t.n} moy=${f(t.avg, 3)}% PF=${f(t.pf)} t=${f(t.t)}")
-        btWrite("balayage barrière : ${r.title}", lines)
+        return lines
     }
 
-    fun logGeneric(r: GResult) {
+    fun logBarrier(r: BResult) {
+        btWrite("balayage barrière : ${r.title}", barrierLines(r))
+    }
+
+    fun genericLines(r: GResult): List<String> {
         val lines = ArrayList<String>()
         lines.add("combinaisons=${r.total} événements=${r.events} seuil de hasard t=${f(r.threshold)} au-dessus=${r.above}")
         for ((i, fo) in r.folds.withIndex()) {
@@ -345,7 +353,11 @@ object DebugLog {
         }
         lines.add("total validé : ${ag(r.pooled)}")
         for ((i, t) in r.top.withIndex()) lines.add("top ${i + 1} : ${t.label} | ${ag(t.all)} | t=${f(t.t)}")
-        btWrite("balayage étendu : ${r.title}", lines)
+        return lines
+    }
+
+    fun logGeneric(r: GResult) {
+        btWrite("balayage étendu : ${r.title}", genericLines(r))
     }
 
     // ---------------------------------------------------------------- export

@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun GResultCard(res: GResult, builders: List<GBuilder>, onApply: (StratConfig) -> Unit, sc: StratConfig) {
+    ShareResultsRow("balayage-" + res.title, "Balayage étendu : " + res.title) { DebugLog.genericLines(res).joinToString("\n") }
     Muted("${res.total} combinaisons testées sur ${res.events} événements.")
     Text(
         "Seuil de hasard : t ≥ ${fmtNum(Math.round(res.threshold * 100) / 100.0)} · ${res.above} combinaison(s) le dépassent",

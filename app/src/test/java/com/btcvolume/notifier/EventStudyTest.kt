@@ -51,7 +51,7 @@ class EventStudyTest {
         c[12] = 103f
         c[13] = 100.9f
         val r = EventStudy.outcome(o, h, l, c, DoubleArray(n) { 101.0 }, DoubleArray(n) { 90.0 }, 10)!!
-        assertEquals(0.7, r.tr7, d)                  // sortie à la clôture 100,9 : +0,9 % − 0,2 %
+        assertEquals(0.7, r.tr7, 1e-3)               // sortie à la clôture 100,9 : +0,9 % − 0,2 % (100,9 n'est pas exact en Float)
     }
 
     @Test fun finDeLHorizonSortALaCloture() {

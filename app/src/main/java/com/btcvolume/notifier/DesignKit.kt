@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,4 +76,43 @@ fun InsetBox(content: @Composable ColumnScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content
     )
+}
+
+/** Deux boutons sous un résultat de backtest : enregistrer dans Téléchargements/VolumeScanner ou partager directement. */
+@Composable
+fun ShareResultsRow(fileName: String, title: String, body: () -> String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var msg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    fun full(): String = ResultExport.header(ctx, title) + body()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.Button(
+            onClick = {
+                msg = try {
+                    ResultExport.saveText(ctx, fileName, full())
+                } catch (e: Exception) {
+                    "Échec : ${e.message}"
+                }
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            androidx.compose.material3.Icon(OutIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Télécharger", maxLines = 1)
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                try {
+                    ResultExport.share(ctx, title, full())
+                } catch (e: Exception) {
+                    msg = "Échec : ${e.message}"
+                }
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            androidx.compose.material3.Icon(OutIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Partager", maxLines = 1)
+        }
+    }
+    if (msg.isNotEmpty()) Muted(msg)
 }
