@@ -305,7 +305,7 @@ object DebugLog {
 
     fun studyLines(r: EventStudy.Result): List<String> {
         val lines = ArrayList<String>()
-        lines.add("cryptos=${r.tokens} jours=${r.days} grosses bougies=${r.candidates}")
+        lines.add("bougies=${r.tf} cryptos=${r.tokens} jours=${r.days} grosses bougies=${r.candidates}")
         lines.add(r.note)
         fun row(x: EventStudy.Row) = "${x.label} | n=${x.n} par mois=${f(x.perMonth, 1)} groupes=${x.clusters} | +5%/-2%: ${f(x.hit5, 1)}% +10%/-2%: ${f(x.hit10, 1)}% mfe médian ${f(x.mfeMed, 2)}% | TP5/SL2: ${f(x.fixed, 3)}% t(groupes)=${f(x.fixedT, 2)} | EMA7: ${f(x.tr7, 3)}% PF=${f(x.tr7Pf, 2)} | EMA25: ${f(x.tr25, 3)}%"
         for (x in r.rows) lines.add(row(x))
@@ -315,7 +315,7 @@ object DebugLog {
     }
 
     fun logStudy(r: EventStudy.Result) {
-        btWrite("étude d'événements compression puis explosion", studyLines(r))
+        btWrite("étude d'événements compression puis explosion (${r.tf})", studyLines(r))
     }
 
     fun barrierLines(r: BResult): List<String> {

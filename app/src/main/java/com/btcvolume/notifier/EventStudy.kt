@@ -18,6 +18,23 @@ object EventStudy {
     const val HORIZON = 160          // 8 h de bougies de 3 min
     private const val CLUSTER_MS = 1_800_000L
 
+    /** Réglages de l'étude pour une taille de bougie : durée d'une bougie, horizon de 8 h, période étudiée, plafond d'amplitude du calme. */
+    class Params(val tf: String, val barMin: Int, val horizon: Int, val days: Int, val rangeCap: Double, val baseStep: Int, val nTok: Int)
+
+    fun params(tf: String): Params {
+        val barMin = when (tf) {
+            "5m" -> 5
+            "15m" -> 15
+            else -> 3
+        }
+        // l'amplitude d'une bougie croît comme la racine de sa durée : le plafond de « calme » (0,8 % en 3 min) suit la même loi
+        val cap = 0.8 * sqrt(barMin / 3.0)
+        return Params(
+            tf, barMin, 8 * 60 / barMin, if (tf == "15m") 365 else 90, cap,
+            if (tf == "3m") 25 else 40, if (tf == "3m") 100 else 300
+        )
+    }
+
     class Outcome(val hit5: Boolean, val hit10: Boolean, val mfe: Double, val fixed: Double, val tr7: Double, val tr25: Double)
 
     /**
@@ -113,7 +130,7 @@ object EventStudy {
     )
 
     class Result(
-        val rows: List<Row>, val bands: List<Row>, val hours: List<Pair<Int, Int>>,
+        val tf: String, val rows: List<Row>, val bands: List<Row>, val hours: List<Pair<Int, Int>>,
         val tokens: Int, val days: Int, val candidates: Int, val note: String
     )
 
@@ -151,20 +168,26 @@ object EventStudy {
         else -> "Aucun avantage net démontré par groupes sur cette période : après frais, le profil complet ne se distingue pas clairement du hasard."
     }
 
-    fun run(c: Context, nTok: Int, progress: (String) -> Unit): Result {
-        val btc = HistoryStore.readArrays(c, "3m", "BTC")
-            ?: throw IOException("Historique 3 min absent : lancez le téléchargement de l'historique (Accès rapide > Historique des données).")
-        val days = 90
+    fun run(c: Context, tf: String, progress: (String) -> Unit): Result {
+        val p = params(tf)
+        val tfName = when (tf) {
+            "5m" -> "5 min"
+            "15m" -> "15 min"
+            else -> "3 min"
+        }
+        val btc = HistoryStore.readArrays(c, tf, "BTC")
+            ?: throw IOException("Historique $tfName absent : lancez le téléchargement de l'historique (Accès rapide > Historique des données).")
+        val days = p.days
         val startT = btc.t.last() - days * 86_400_000L
         val months = days / 30.4375
-        val syms = HistoryStore.symbols(c).filter { it != "BTC" }.take(nTok)
+        val syms = HistoryStore.symbols(c).filter { it != "BTC" }.take(p.nTok)
         if (syms.size < 10) throw IOException("Pas assez de cryptos dans l'historique : relancez le téléchargement.")
         val evs = ArrayList<Ev>()
         val base = ArrayList<Pair<Long, Outcome>>()
         var used = 0
         var candidates = 0
         for ((ti, sym) in syms.withIndex()) {
-            val a = HistoryStore.readArrays(c, "3m", sym) ?: continue
+            val a = HistoryStore.readArrays(c, tf, sym) ?: continue
             val n = a.t.size
             if (n < 700) continue
             used++
@@ -177,32 +200,34 @@ object EventStudy {
             val rng = DoubleArray(n) { if (a.c[it] > 0f) (a.h[it] - a.l[it]).toDouble() / a.c[it] * 100.0 else 0.0 }
             for (i in 120 until n - 2) {
                 if (a.t[i] < startT) continue
-                if (i % 25 == 0) {
-                    val ob = outcome(a.o, a.h, a.l, a.c, e7, e25, i)
+                if (i % p.baseStep == 0) {
+                    val ob = outcome(a.o, a.h, a.l, a.c, e7, e25, i, p.horizon)
                     if (ob != null) base.add(Pair(a.t[i], ob))
                 }
                 if (body[i] < 1.0) continue
-                val ob = outcome(a.o, a.h, a.l, a.c, e7, e25, i) ?: continue
                 candidates++
                 val r20 = meanRange(rng, i - 20, i)
                 val rOld = meanRange(rng, i - 120, i - 20)
-                val med = median(a.v, i - 20, i)
-                evs.add(
-                    Ev(
-                        a.t[i], body[i], seqCount(body, i, 1.0), if (rOld > 0.0) r20 / rOld else 99.0, r20,
-                        if (med > 0.0) a.v[i] / med else 0.0,
-                        e7[i] > e25[i] && e25[i] > e99[i], macd[0][i] > macd[1][i],
-                        wickRatio(a.o[i], a.h[i], a.l[i], a.c[i]), ob
-                    )
-                )
+                val comp = if (rOld > 0.0) r20 / rOld else 99.0
+                val k = seqCount(body, i, 1.0)
+                val volMed = median(a.v, i - 20, i)
+                val volx = if (volMed > 0.0) a.v[i] / volMed else 0.0
+                val align = e7[i] > e25[i] && e25[i] > e99[i]
+                val macdUp = macd[0][i] > macd[1][i]
+                val wick = wickRatio(a.o[i], a.h[i], a.l[i], a.c[i])
+                val full = k <= 1 && comp <= 0.7 && r20 <= p.rangeCap && volx >= 3.0 && align && macdUp && wick <= 0.35
+                // on ne garde que les gros corps et le profil complet (bande de 1 à 2 %) : la mémoire du téléphone est limitée
+                if (body[i] < 2.0 && !full) continue
+                val ob = outcome(a.o, a.h, a.l, a.c, e7, e25, i, p.horizon) ?: continue
+                evs.add(Ev(a.t[i], body[i], k, comp, r20, volx, align, macdUp, wick, ob))
             }
-            if (ti % 5 == 0) progress("Étude d'événements : ${ti + 1}/${syms.size} cryptos, $candidates grosses bougies…")
+            if (ti % 10 == 0) progress("Étude $tfName : ${ti + 1}/${syms.size} cryptos, $candidates grosses bougies…")
         }
-        progress("Étude d'événements : calcul des tableaux…")
+        progress("Étude $tfName : calcul des tableaux…")
         fun pairs(f: (Ev) -> Boolean) = evs.filter(f).map { Pair(it.t, it.o) }
-        val compressed = { e: Ev -> e.comp <= 0.7 && e.range20 <= 0.8 }
+        val compressed = { e: Ev -> e.comp <= 0.7 && e.range20 <= p.rangeCap }
         val rows = ArrayList<Row>()
-        rows.add(rowOf("Référence : entrée au hasard (1 bougie sur 25)", base, months))
+        rows.add(rowOf("Référence : entrée au hasard (1 bougie sur ${p.baseStep})", base, months))
         rows.add(rowOf("Toutes les bougies à corps ≥ 2 %", pairs { it.body >= 2.0 }, months))
         rows.add(rowOf("+ première ou deuxième bougie de la séquence", pairs { it.body >= 2.0 && it.k <= 1 }, months))
         rows.add(rowOf("+ compression avant (calme)", pairs { it.body >= 2.0 && it.k <= 1 && compressed(it) }, months))
@@ -225,11 +250,13 @@ object EventStudy {
             hourCount[hh] = (hourCount[hh] ?: 0) + 1
         }
         val hours = hourCount.entries.sortedByDescending { it.value }.take(5).map { Pair(it.key, it.value) }
+        val range = String.format(java.util.Locale.US, "%.2f", p.rangeCap)
         return Result(
-            rows, bands, hours, used, days, candidates,
-            "Entrée à l'ouverture de la bougie suivante, frais 0,2 % (0,3 % sur un stop), stop de 2 % prioritaire dans une même bougie, " +
-                "horizon de 8 h, $days jours de bougies de 3 min sur $used cryptos. Un groupe = une fenêtre de 30 minutes : les jetons explosent " +
-                "souvent ensemble, la statistique t compte donc les groupes. Biais de survie : seuls les jetons encore cotés sont dans l'historique."
+            tf, rows, bands, hours, used, days, candidates,
+            "Bougies de $tfName, $days jours, $used cryptos. Entrée à l'ouverture de la bougie suivante, frais 0,2 % (0,3 % sur un stop), " +
+                "stop de 2 % prioritaire dans une même bougie, horizon de 8 h (${p.horizon} bougies), calme = amplitude moyenne des 20 dernières bougies " +
+                "≤ $range % et ≤ 0,7 × celle des 100 précédentes. Un groupe = une fenêtre de 30 minutes : les jetons explosent souvent ensemble, " +
+                "la statistique t compte donc les groupes. Biais de survie : seuls les jetons encore cotés sont dans l'historique."
         )
     }
 }

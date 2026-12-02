@@ -56,15 +56,22 @@ fun EventStudyCard() {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var res by remember { mutableStateOf<EventStudy.Result?>(null) }
+    var tf by remember { mutableStateOf("3m") }
     Accordion(
         key = "study-explosion", icon = OutIcons.Science, title = "Étude d'événements · compression puis explosion",
-        summary = "Sans trader : mesure sur l'historique de 3 min"
+        summary = "Sans trader : mesure sur l'historique (3 min, 5 min ou 15 min)"
     ) {
         Muted(
-            "Repère toutes les grosses bougies vertes (corps de 1 % et plus) de l'historique de 3 minutes et mesure ce qui se passe ensuite. " +
+            "Repère toutes les grosses bougies vertes (corps de 1 % et plus) de l'historique et mesure ce qui se passe ensuite. Les historiques 5 min et 15 min donnent bien plus d'événements que le 3 min. " +
                 "Elle ajoute un à un les filtres du profil des captures : première ou deuxième bougie de la séquence, calme avant, volume, " +
                 "EMA 7 > 25 > 99, DIF au-dessus du DEA, mèche haute faible. Elle compare à l'entrée au hasard et ne passe aucun ordre."
         )
+        ChoiceRow(listOf("3m" to "3 min", "5m" to "5 min", "15m" to "15 min"), tf) {
+            tf = it
+            res = null
+            msg = ""
+        }
+        val pp = EventStudy.params(tf)
         OutlinedButton(
             onClick = {
                 busy = true
@@ -72,7 +79,7 @@ fun EventStudyCard() {
                 msg = "En attente du calcul (un seul calcul lourd à la fois)…"
                 scope.launch {
                     try {
-                        val r = withContext(BarrierSweep.dispatcher) { EventStudy.run(ctx, 100) { msg = it } }
+                        val r = withContext(BarrierSweep.dispatcher) { EventStudy.run(ctx, tf) { msg = it } }
                         DebugLog.logStudy(r)
                         res = r
                         msg = "Terminé."
@@ -84,12 +91,12 @@ fun EventStudyCard() {
             },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Calcul en cours…" else "Lancer l'étude (3 min · 100 cryptos · 90 jours)") }
+        ) { Text(if (busy) "Calcul en cours…" else "Lancer l'étude (${if (tf == "15m") "15 min" else if (tf == "5m") "5 min" else "3 min"} · ${pp.nTok} cryptos · ${if (pp.days >= 365) "12 mois" else "90 jours"})") }
         if (msg.isNotEmpty()) Muted(msg)
         val r = res
         if (r != null) {
             Muted("${r.tokens} cryptos analysées · ${r.candidates} grosses bougies.")
-            ShareResultsRow("etude-explosion", "Étude d'événements compression puis explosion") { DebugLog.studyLines(r).joinToString("\n") }
+            ShareResultsRow("etude-explosion-" + r.tf, "Étude d'événements compression puis explosion (" + r.tf + ")") { DebugLog.studyLines(r).joinToString("\n") }
             SectionLabel("Filtres ajoutés un à un")
             for (row in r.rows) StudyRowView(row)
             Text(EventStudy.verdict(r.rows.last(), r.rows.first()), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

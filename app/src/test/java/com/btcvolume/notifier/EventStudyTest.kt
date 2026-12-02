@@ -117,4 +117,20 @@ class EventStudyTest {
         val few = EventStudy.rowOf("peu", listOf(Pair(0L, EventStudy.Outcome(true, true, 9.0, 4.8, 4.8, 4.8))), 3.0)
         assertTrue(EventStudy.verdict(few, few).contains("Trop peu"))
     }
+
+    @Test fun parametresSelonLaTailleDeBougie() {
+        val p3 = EventStudy.params("3m")
+        val p5 = EventStudy.params("5m")
+        val p15 = EventStudy.params("15m")
+        assertEquals(160, p3.horizon)                 // 8 h
+        assertEquals(96, p5.horizon)
+        assertEquals(32, p15.horizon)
+        assertEquals(90, p3.days)
+        assertEquals(365, p15.days)
+        assertEquals(0.8, p3.rangeCap, 1e-9)
+        assertEquals(0.8 * Math.sqrt(5.0 / 3.0), p5.rangeCap, 1e-9)
+        assertEquals(0.8 * Math.sqrt(5.0), p15.rangeCap, 1e-9)
+        assertEquals(100, p3.nTok)
+        assertEquals(300, p15.nTok)
+    }
 }
