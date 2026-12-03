@@ -110,3 +110,88 @@ fun EventStudyCard() {
         }
     }
 }
+
+@Composable
+private fun BreakoutBlockView(b: BreakoutStudy.Block) {
+    AppCard {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(b.title, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Muted("${b.n} événements · ${fmtNum(r1(b.perMonth))} par mois · ${b.clusters} groupes de 30 min")
+            if (b.extra.isNotEmpty()) Muted(b.extra)
+            for (si in 0 until BreakoutStudy.NS) {
+                val parts = (0 until BreakoutStudy.NX).joinToString(" · ") { xi ->
+                    val i = si * BreakoutStudy.NX + xi
+                    (if (xi < 3) "TP ${fmtNum(BreakoutStudy.TPS[xi])} %" else "EMA25") + " " + fmtPct(b.means[i]) + " (t " + fmtNum(Math.round(b.ts[i] * 10) / 10.0) + ")"
+                }
+                Text("Stop ${fmtNum(BreakoutStudy.STOPS[si])} % : $parts", fontSize = 11.sp, color = pnlColor(b.means[si * BreakoutStudy.NX + 1]))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakoutSplitView(s: BreakoutStudy.Split) {
+    Muted("${s.label} · ${s.n} événements · stop 3 % TP 5 % : ${fmtPct(s.ref)} (t ${fmtNum(Math.round(s.refT * 10) / 10.0)}) · EMA25 : ${fmtPct(s.trail)} (t ${fmtNum(Math.round(s.trailT * 10) / 10.0)})")
+}
+
+/** Étude « cassure du calme » : entrée au niveau de cassure de la boîte du calme, sans trader. */
+@Composable
+fun BreakoutStudyCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    var res by remember { mutableStateOf<BreakoutStudy.Result?>(null) }
+    var tf by remember { mutableStateOf("15m") }
+    Accordion(
+        key = "study-breakout", icon = OutIcons.Science, title = "Étude · cassure du calme",
+        summary = "Sans trader : entrée au niveau de cassure de la boîte du calme"
+    ) {
+        Muted(
+            "Quand les 20 dernières bougies d'un jeton sont calmes, on trace leur boîte ; la première bougie qui la perce de 0,3 % est un événement. " +
+                "L'entrée est simulée au niveau de cassure (pas après la grosse bougie), avec 12 schémas de sortie, comparés à une entrée au hasard. " +
+                "Les cassures vers le bas servent à juger les shorts en Futures."
+        )
+        ChoiceRow(listOf("3m" to "3 min", "5m" to "5 min", "15m" to "15 min"), tf) {
+            tf = it
+            res = null
+            msg = ""
+        }
+        val pp = EventStudy.params(tf)
+        OutlinedButton(
+            onClick = {
+                busy = true
+                res = null
+                msg = "En attente du calcul (un seul calcul lourd à la fois)…"
+                scope.launch {
+                    try {
+                        val r = withContext(BarrierSweep.dispatcher) { BreakoutStudy.run(ctx, tf) { msg = it } }
+                        res = r
+                        msg = "Terminé."
+                    } catch (e: Exception) {
+                        msg = "Échec : ${e.message}"
+                    }
+                    busy = false
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Calcul en cours…" else "Lancer l'étude (${if (tf == "15m") "15 min" else if (tf == "5m") "5 min" else "3 min"} · ${pp.nTok} cryptos · ${if (pp.days >= 365) "12 mois" else "90 jours"})") }
+        if (msg.isNotEmpty()) Muted(msg)
+        val r = res
+        if (r != null) {
+            Muted("${r.tokens} cryptos analysées · ${r.ambiguous} cassures ambiguës ignorées.")
+            ShareResultsRow("cassure-calme-" + r.tf, "Étude cassure du calme (" + r.tf + ")") { BreakoutStudy.reportLines(r).joinToString("\n") }
+            BreakoutBlockView(r.up)
+            BreakoutBlockView(r.upBase)
+            Text(BreakoutStudy.verdict(r.up, r.upBase), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            SectionLabel("Achats : selon le calme et le volume")
+            for (s in r.splitsUp) BreakoutSplitView(s)
+            BreakoutBlockView(r.down)
+            BreakoutBlockView(r.downBase)
+            SectionLabel("Shorts : selon le calme et le volume")
+            for (s in r.splitsDown) BreakoutSplitView(s)
+            Muted(r.note)
+        }
+    }
+}
